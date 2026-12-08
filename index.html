@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Automatismes 1re STMG</title>
+
+  <!-- Installation sur l'écran d'accueil -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1f4e79">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Automatismes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bandeau">
+    <h1>Automatismes <span>1re STMG</span></h1>
+  </header>
+
+  <main>
+    <!-- Avertissement si la sauvegarde est impossible -->
+    <div id="alerte-stockage" class="alerte" hidden>
+      ⚠️ Ce navigateur ne peut pas enregistrer ta progression
+      (navigation privée ou fenêtre intégrée de Pronote&nbsp;?).
+      Ouvre le lien dans <strong>Safari</strong> ou <strong>Chrome</strong>.
+    </div>
+
+    <!-- Conseil d'installation (affiché seulement hors écran d'accueil) -->
+    <div id="conseil-installation" class="conseil" hidden></div>
+
+    <!-- Écran 1 : création du profil (premier lancement) -->
+    <section id="ecran-profil" class="carte" hidden>
+      <h2>Bienvenue&nbsp;!</h2>
+      <p>Choisis un pseudo pour créer ton profil. Ta progression sera enregistrée sur ce téléphone.</p>
+      <form id="form-profil" novalidate>
+        <label for="pseudo">Pseudo</label>
+        <input id="pseudo" name="pseudo" type="text" autocomplete="nickname"
+               autocapitalize="words" maxlength="20" placeholder="ex. Léa" required>
+        <p id="erreur-pseudo" class="erreur" hidden></p>
+        <button type="submit" class="bouton">Créer mon profil</button>
+      </form>
+    </section>
+
+    <!-- Écran 2 : accueil (lancements suivants) -->
+    <section id="ecran-accueil" hidden>
+      <div class="carte">
+        <h2>Bonjour <span id="nom-eleve"></span>&nbsp;👋</h2>
+        <ul class="infos">
+          <li>Profil créé le <strong id="info-creation"></strong></li>
+          <li>Visite n°<strong id="info-visites"></strong></li>
+          <li id="ligne-derniere">Dernière visite&nbsp;: <strong id="info-derniere"></strong></li>
+        </ul>
+      </div>
+
+      <div class="carte vide">
+        <p>📚 Les exercices arriveront bientôt.</p>
+      </div>
+
+      <button id="bouton-effacer" class="bouton secondaire" type="button">
+        Effacer mon profil (test)
+      </button>
+    </section>
+  </main>
+
+  <footer>Version <span id="version-app"></span></footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
