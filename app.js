@@ -135,8 +135,13 @@ function trouverAuto(id) {
   return null;
 }
 
+// Automatismes actifs d'un thème (actif: false = masqué, pas encore au programme)
+function autosActifs(th) {
+  return th.automatismes.filter(function (a) { return a.actif !== false; });
+}
+
 function themesActifs() {
-  return THEMES.filter(function (t) { return t.visible && t.automatismes.length > 0; });
+  return THEMES.filter(function (t) { return t.visible && autosActifs(t).length > 0; });
 }
 
 function themesBac() {
@@ -301,14 +306,14 @@ function ecranAccueil() {
   const bacPossible = themesBac().length > 0;
   let themes = "";
   for (const th of THEMES) {
-    if (th.visible && th.automatismes.length) {
+    if (th.visible && autosActifs(th).length) {
       const st = statsTheme(th.id);
       const badge = st.n
         ? '<span class="pastille-stat ' + couleurReussite(st.n, st.pct) + '">' + st.pct + '&nbsp;%</span>'
         : "";
       themes += '<button class="theme" data-action="theme" data-theme="' + th.id + '">' +
         '<span class="theme-texte"><span class="theme-nom">' + echapper(th.titre) + '</span>' +
-        '<span class="theme-info">' + th.automatismes.length + ' automatismes</span></span>' +
+        '<span class="theme-info">' + autosActifs(th).length + ' automatismes</span></span>' +
         badge + '<span class="chevron">›</span></button>';
     } else {
       themes += '<div class="theme inactif"><span class="theme-texte"><span class="theme-nom">' +
@@ -338,7 +343,7 @@ function ecranAccueil() {
 function ecranTheme() {
   const th = trouverTheme(etat.themeId);
   let autos = "";
-  for (const a of th.automatismes) {
+  for (const a of autosActifs(th)) {
     autos += '<div class="auto">' +
       '<div class="auto-titre">' + echapper(a.titre) + '</div>' +
       '<div class="auto-actions">' +
@@ -361,6 +366,130 @@ function ecranTheme() {
 }
 
 
+
+/* ============================================================
+   Graphiques et tableaux (dessinés à partir de la question)
+   ============================================================ */
+
+function illustration(q) {
+  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "");
+}
+
+let numeroGraphique = 0;
+
+// g = { x: [xmin, xmax], y: [ymin, ymax], pasX, pasY,
+//       courbes: [{ noeuds: [[x, y], …], nom, couleur }], droites: [{ a, b, nom, couleur }],
+//       points: [[x, y], …] }
+function svgGraphique(g) {
+  const px = g.pasX || 1, py = g.pasY || 1;
+  const x0 = g.x[0], x1 = g.x[1], y0 = g.y[0], y1 = g.y[1];
+  const marge = 22, L = 340;
+  const ux = (L - 2 * marge) / (x1 - x0);
+  const uy = g.uy || ux * px / py;
+  const H = Math.round(2 * marge + (y1 - y0) * uy);
+  const X = function (x) { return +(marge + (x - x0) * ux).toFixed(2); };
+  const Y = function (y) { return +(H - marge - (y - y0) * uy).toFixed(2); };
+  const id = "cadre" + (++numeroGraphique);
+  let s = '<svg class="graphique" viewBox="0 0 ' + L + ' ' + H + '" role="img" aria-label="Graphique">' +
+    '<defs><clipPath id="' + id + '"><rect x="' + X(x0) + '" y="' + Y(y1) + '" width="' + (X(x1) - X(x0)) +
+    '" height="' + (Y(y0) - Y(y1)) + '"/></clipPath>' +
+    '<marker id="fl' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">' +
+    '<path d="M0 0L10 5L0 10z" fill="#5b6473"/></marker></defs>';
+  // Quadrillage
+  s += '<g stroke="#dde3ea" stroke-width="1">';
+  for (let x = Math.ceil(x0 / px) * px; x <= x1 + 1e-9; x += px) s += '<line x1="' + X(x) + '" y1="' + Y(y0) + '" x2="' + X(x) + '" y2="' + Y(y1) + '"/>';
+  for (let y = Math.ceil(y0 / py) * py; y <= y1 + 1e-9; y += py) s += '<line x1="' + X(x0) + '" y1="' + Y(y) + '" x2="' + X(x1) + '" y2="' + Y(y) + '"/>';
+  s += '</g>';
+  // Axes et graduations
+  const axeY = Math.min(Math.max(0, y0), y1), axeX = Math.min(Math.max(0, x0), x1);
+  s += '<g stroke="#5b6473" stroke-width="1.3">' +
+    '<line x1="' + X(x0) + '" y1="' + Y(axeY) + '" x2="' + (X(x1) + 10) + '" y2="' + Y(axeY) + '" marker-end="url(#fl' + id + ')"/>' +
+    '<line x1="' + X(axeX) + '" y1="' + Y(y0) + '" x2="' + X(axeX) + '" y2="' + (Y(y1) - 10) + '" marker-end="url(#fl' + id + ')"/></g>';
+  s += '<g font-size="9.5" fill="#5b6473" font-family="system-ui, sans-serif">';
+  const etiqX = g.etiquettesX || px, etiqY = g.etiquettesY || py;
+  for (let x = Math.ceil(x0 / etiqX) * etiqX; x <= x1 + 1e-9; x += etiqX) {
+    if (Math.abs(x) < 1e-9) continue;
+    s += '<text x="' + X(x) + '" y="' + (Y(axeY) + 11) + '" text-anchor="middle">' + M.nombre(x) + '</text>';
+  }
+  for (let y = Math.ceil(y0 / etiqY) * etiqY; y <= y1 + 1e-9; y += etiqY) {
+    if (Math.abs(y) < 1e-9) continue;
+    s += '<text x="' + (X(axeX) - 4) + '" y="' + (Y(y) + 3.2) + '" text-anchor="end">' + M.nombre(y) + '</text>';
+  }
+  s += '<text x="' + (X(axeX) - 4) + '" y="' + (Y(axeY) + 11) + '" text-anchor="end">0</text>';
+  s += '<text x="' + (X(x1) + 6) + '" y="' + (Y(axeY) - 5) + '" font-style="italic">' + (g.nomX || "x") + '</text>';
+  s += '<text x="' + (X(axeX) + 5) + '" y="' + (Y(y1) - 4) + '" font-style="italic">' + (g.nomY || "y") + '</text>';
+  s += '</g>';
+  // Courbes
+  const couleurs = ["#1f4e79", "#d9480f", "#2b8a3e"];
+  (g.courbes || []).forEach(function (c, i) {
+    const f = M.interpolation(c.noeuds);
+    const a = c.noeuds[0][0], b = c.noeuds[c.noeuds.length - 1][0];
+    let d = "";
+    for (let k = 0; k <= 240; k++) {
+      const x = a + (b - a) * k / 240;
+      d += (k ? "L" : "M") + X(x) + " " + Y(f(x));
+    }
+    const coul = c.couleur || couleurs[i];
+    s += '<path d="' + d + '" fill="none" stroke="' + coul + '" stroke-width="2.4" clip-path="url(#' + id + ')"/>';
+    s += '<circle cx="' + X(a) + '" cy="' + Y(c.noeuds[0][1]) + '" r="2.6" fill="' + coul + '"/>' +
+         '<circle cx="' + X(b) + '" cy="' + Y(c.noeuds[c.noeuds.length - 1][1]) + '" r="2.6" fill="' + coul + '"/>';
+    if (c.nom) {
+      const pos = c.etiquette || [b, c.noeuds[c.noeuds.length - 1][1]];
+      s += '<text x="' + (X(pos[0]) + 4) + '" y="' + (Y(pos[1]) - 6) + '" font-size="12" font-weight="700" fill="' + coul +
+        '" font-family="system-ui, sans-serif">' + c.nom + '</text>';
+    }
+  });
+  // Droites
+  (g.droites || []).forEach(function (dr, i) {
+    const coul = dr.couleur || couleurs[(g.courbes || []).length + i];
+    s += '<line x1="' + X(x0) + '" y1="' + Y(dr.a * x0 + dr.b) + '" x2="' + X(x1) + '" y2="' + Y(dr.a * x1 + dr.b) +
+      '" stroke="' + coul + '" stroke-width="2.4" clip-path="url(#' + id + ')"/>';
+    if (dr.nom) {
+      // étiquette près du bord droit, à l'intérieur du cadre
+      let xe = x1 - 0.6 * px, ye = dr.a * xe + dr.b;
+      if (ye > y1 - 0.4 * py || ye < y0 + 0.4 * py) { ye = ye > y1 ? y1 - 0.6 * py : y0 + 0.6 * py; xe = dr.a ? (ye - dr.b) / dr.a : xe; }
+      s += '<text x="' + (X(xe) + 5) + '" y="' + (Y(ye) - 6) + '" font-size="12" font-weight="700" fill="' + coul +
+        '" font-family="system-ui, sans-serif">' + dr.nom + '</text>';
+    }
+  });
+  // Points (suites)
+  (g.points || []).forEach(function (p) {
+    s += '<g stroke="#1f4e79" stroke-width="2"><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) - 4) + '" x2="' + (X(p[0]) + 4) +
+      '" y2="' + (Y(p[1]) + 4) + '"/><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) + 4) + '" x2="' + (X(p[0]) + 4) +
+      '" y2="' + (Y(p[1]) - 4) + '"/></g>';
+  });
+  return s + '</svg>';
+}
+
+// t = { type: "signes", x: [libellés], signes: ["+", "−", …], zeros: [bool par valeur de x], nom }
+//   ou { type: "variations", x: [libellés], y: [nombres], nom }
+function tableauHTML(t) {
+  const n = t.x.length, cols = 2 * n - 1;
+  let h = '<div class="tableau" style="grid-template-columns: 3.2em repeat(' + cols + ', 1fr)">';
+  h += '<div class="tb-tete">x</div>';
+  for (let i = 0; i < n; i++) {
+    h += '<div class="tb-x">' + t.x[i] + '</div>';
+    if (i < n - 1) h += '<div class="tb-x"></div>';
+  }
+  if (t.type === "signes") {
+    h += '<div class="tb-tete">' + (t.nom || "f(x)") + '</div>';
+    for (let i = 0; i < n; i++) {
+      h += '<div class="tb-val' + (t.zeros[i] ? " tb-zero" : "") + '">' + (t.zeros[i] ? "0" : "") + '</div>';
+      if (i < n - 1) h += '<div class="tb-signe">' + t.signes[i] + '</div>';
+    }
+  } else {
+    h += '<div class="tb-tete tb-haute">' + (t.nom || "f") + '</div>';
+    for (let i = 0; i < n; i++) {
+      const avant = i > 0 ? t.y[i - 1] : null, apres = i < n - 1 ? t.y[i + 1] : null;
+      const voisin = apres !== null ? apres : avant;
+      const haut = t.y[i] > voisin;
+      h += '<div class="tb-var ' + (haut ? "haut" : "bas") + '">' + M.nombre(t.y[i]) + '</div>';
+      if (i < n - 1) h += '<div class="tb-fleche">' + (t.y[i + 1] > t.y[i] ? "↗" : "↘") + '</div>';
+    }
+  }
+  return h + '</div>';
+}
+
 /* ============================================================
    Séries
    ============================================================ */
@@ -380,6 +509,7 @@ function genererQuestion(theme, auto, vus) {
   q.corrigee = false;
   // On ne garde que les erreurs fréquentes différentes de la bonne réponse
   q.erreurs = (q.erreurs || []).filter(function (e) {
+    if (q.type === "intervalle") return !M.memeIntervalles(e[0], q.reponse, false);
     if (typeof e[0] === "number" && typeof q.reponse === "number") return !M.proche(e[0], q.reponse);
     if (Array.isArray(e[0]) && Array.isArray(q.reponse)) return !M.memeListe(e[0], q.reponse);
     if (typeof e[0] === "function" && q.reponseFonction) return !M.memeFonction(e[0], q.reponseFonction, q.lettres);
@@ -398,11 +528,11 @@ function creerSerie(type, themeId, autoId) {
   } else if (type === "theme") {
     const th = trouverTheme(themeId);
     let autos = [];
-    while (autos.length < NB_QUESTIONS_THEME) autos = autos.concat(M.melanger(th.automatismes));
+    while (autos.length < NB_QUESTIONS_THEME) autos = autos.concat(M.melanger(autosActifs(th)));
     liste = autos.slice(0, NB_QUESTIONS_THEME).map(function (a) { return [th, a]; });
   } else {
     let pool = [];
-    for (const th of themesBac()) for (const a of th.automatismes) pool.push([th, a]);
+    for (const th of themesBac()) for (const a of autosActifs(th)) pool.push([th, a]);
     let tirage = [];
     while (tirage.length < NB_QUESTIONS_BAC) tirage = tirage.concat(M.melanger(pool));
     liste = M.melanger(tirage.slice(0, NB_QUESTIONS_BAC));
@@ -449,6 +579,7 @@ function consigne(q) {
     case "fraction": return "Réponse sous forme d'entier ou de fraction irréductible (touche ÷ pour la barre de fraction).";
     case "solutions": return "Sépare les solutions par « ; ».";
     case "expression": return "Utilise la touche x pour la lettre x.";
+    case "intervalle": return "Réponse sous forme d'intervalle, par exemple [−2 ; 3] ou ]−∞ ; 4[ (∪ pour une réunion).";
   }
   if (q.forme === "decimal") return "Réponse en écriture décimale.";
   return "";
@@ -482,6 +613,7 @@ function ecranSerie() {
   const carte = '<div class="carte question">' +
     (bac ? "" : '<div class="q-auto">' + echapper(trouverAuto(q.autoId).auto.titre) + '</div>') +
     '<div class="enonce">' + q.enonce + '</div>' +
+    illustration(q) +
     (cons ? '<div class="consigne">' + cons + '</div>' : "") +
     '</div>';
 
@@ -522,6 +654,7 @@ function clavier(q) {
   ];
   // Touches propres à la question : « ; » pour plusieurs solutions, autres lettres
   const extras = q.type === "solutions" ? [";"]
+    : q.type === "intervalle" ? ["[", "]", ";", "∞", "∪"]
     : (q.lettres || []).filter(function (l) { return l !== "x"; });
   let html = "";
   if (extras.length) {
@@ -563,6 +696,13 @@ function detecterErreur(q, r) {
     for (const e of q.erreurs) if (Array.isArray(e[0]) && M.memeListe(r.valeurs, e[0])) return e[1];
     if (r.valeurs.length < q.reponse.length) {
       return "Il y a " + q.reponse.length + " solutions : sépare-les par « ; ».";
+    }
+    return null;
+  }
+  if (q.type === "intervalle") {
+    for (const e of q.erreurs) if (M.memeIntervalles(r.intervalles, e[0], true)) return e[1];
+    if (M.memeIntervalles(r.intervalles, q.reponse, true)) {
+      return "Les bornes sont bonnes, mais vérifie les crochets (ouverts ou fermés).";
     }
     return null;
   }
@@ -716,7 +856,7 @@ function ecranRecap() {
         '<span class="recap-icone">' + (q.ok ? "✅" : "❌") + '</span></button>';
     if (ouvert) {
       liste += '<div class="recap-detail">' +
-        '<div class="enonce">' + q.enonce + '</div>' +
+        '<div class="enonce">' + q.enonce + '</div>' + illustration(q) +
         '<p>Ta réponse&nbsp;: <strong>' + (q.reponseEleve !== null ? joli(q.reponseEleve) : "<em>aucune</em>") + '</strong></p>' +
         (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
         (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
@@ -985,7 +1125,7 @@ document.addEventListener("keydown", function (e) {
   const lettres = q.lettres || ["x"];
   let k = e.key === "." ? "," : e.key;
   if (k === "X" && lettres.indexOf("X") < 0) k = "x";
-  if (/^[0-9,+\-*/()%²;]$/.test(k) || lettres.indexOf(k) >= 0) { e.preventDefault(); taper(k); }
+  if (/^[0-9,+\-*/()%²;\[\]]$/.test(k) || lettres.indexOf(k) >= 0) { e.preventDefault(); taper(k); }
 });
 
 

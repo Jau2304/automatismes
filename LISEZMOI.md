@@ -25,6 +25,9 @@ Dans `exercices.js`, tout en bas, chaque thème a deux réglages :
 
 Un thème ne devient actif que s'il contient des automatismes.
 
+Pour masquer un seul automatisme (par exemple pas encore étudié en classe),
+ajouter `actif: false,` juste sous sa ligne `id: "…",`.
+
 ## Publier une mise à jour
 
 1. Modifier les fichiers voulus.

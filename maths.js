@@ -304,6 +304,80 @@ const M = (function () {
     return x.every(function (v, i) { return proche(v, y[i]); });
   }
 
+
+  /* ---------- Courbes : interpolation monotone ----------
+     Courbe lisse passant exactement par des points (x, y) donnés,
+     sans « dépassement » entre deux points : entre deux nœuds, la
+     courbe reste comprise entre leurs ordonnées (méthode de
+     Fritsch-Carlson). Les extremums sont donc toujours des nœuds. */
+
+  function interpolation(noeuds) {
+    const n = noeuds.length;
+    const xs = noeuds.map(function (p) { return p[0]; }), ys = noeuds.map(function (p) { return p[1]; });
+    const d = [], m = new Array(n);
+    for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / d[i], b = m[i + 1] / d[i], s2 = a * a + b * b;
+      if (s2 > 9) { const t = 3 / Math.sqrt(s2); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+    return function (x) {
+      let i = 0;
+      while (i < n - 2 && x > xs[i + 1]) i++;
+      const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] +
+             (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+    };
+  }
+
+  /* ---------- Intervalles ----------
+     Un intervalle : { a, b, fa, fb } (bornes, crochets fermés ?).
+     Une réponse : liste d'intervalles réunis par ∪. */
+
+  function lireBorne(t) {
+    if (t === "-∞") return -Infinity;
+    if (t === "+∞" || t === "∞") return Infinity;
+    return lireNombreSimple(t, true);
+  }
+
+  function lireIntervalles(s) {
+    const morceaux = s.replace(/U/g, "∪").split("∪");
+    const liste = [];
+    for (const mo of morceaux) {
+      const m = /^([\[\]])([^;]+);([^;]+)([\[\]])$/.exec(mo);
+      if (!m) return { erreur: "Écris un intervalle avec des crochets, par exemple [−2 ; 3] (et ∪ pour une réunion)." };
+      const a = lireBorne(m[2]), b = lireBorne(m[3]);
+      if (a === null || b === null) return { erreur: "Les bornes doivent être des nombres (ou ∞)." };
+      if (!(a < b)) return { erreur: "La borne de gauche doit être plus petite que celle de droite." };
+      const fa = m[1] === "[", fb = m[4] === "]";
+      if ((a === -Infinity && fa) || (b === Infinity && fb)) return { erreur: "Du côté de ∞, le crochet est toujours ouvert." };
+      liste.push({ a: a, b: b, fa: fa, fb: fb });
+    }
+    return { liste: liste };
+  }
+
+  function egalBorne(u, v) { return u === v || (isFinite(u) && isFinite(v) && proche(u, v)); }
+
+  function memeIntervalles(x, y, souple) {
+    if (x.length !== y.length) return false;
+    const tri = function (l) { return l.slice().sort(function (p, q) { return p.a - q.a; }); };
+    const u = tri(x), v = tri(y);
+    return u.every(function (I, i) {
+      const J = v[i];
+      return egalBorne(I.a, J.a) && egalBorne(I.b, J.b) && (souple || (I.fa === J.fa && I.fb === J.fb));
+    });
+  }
+
+  function texteBorne(v) { return v === Infinity ? "+∞" : v === -Infinity ? "−∞" : nombre(v); }
+
+  function texteIntervalles(l) {
+    return l.map(function (I) {
+      return (I.fa ? "[" : "]") + texteBorne(I.a) + " ; " + texteBorne(I.b) + (I.fb ? "]" : "[");
+    }).join(" ∪ ");
+  }
+
   /* ---------- Vérification d'une réponse ----------
      q.type :
        "nombre"       un nombre, décimal ou fraction (q.forme = "decimal" : décimal seulement)
@@ -312,6 +386,8 @@ const M = (function () {
        "expression"   une expression avec les lettres q.lettres (par défaut x),
                       q.forme facultative : "reduite", "developpee", "factorisee"
        "solutions"    une liste de nombres séparés par « ; »
+       "intervalle"   un intervalle ou une réunion d'intervalles ; q.souple = true :
+                      les crochets aux bornes finies ne sont pas contrôlés
      Renvoie { valide: false, message } si la saisie ne peut pas être
      évaluée (elle n'est alors pas comptée), sinon { valide: true, ok, … }. */
 
@@ -330,6 +406,12 @@ const M = (function () {
         return { valide: false, message: "Écris chaque solution (un nombre ou une fraction), séparées par « ; »." };
       }
       return { valide: true, ok: memeListe(valeurs, q.reponse), valeurs: valeurs };
+    }
+
+    if (q.type === "intervalle") {
+      const r = lireIntervalles(s.replace(/\+∞/g, "+∞"));
+      if (r.erreur) return { valide: false, message: r.erreur };
+      return { valide: true, ok: memeIntervalles(r.liste, q.reponse, q.souple), intervalles: r.liste };
     }
 
     if (q.type === "expression") {
@@ -398,6 +480,8 @@ const M = (function () {
     arrondi: arrondi, pgcd: pgcd, proche: proche,
     nombre: nombre, pc: pc, taux: taux, cap: cap,
     analyser: analyser, memeFonction: memeFonction, memeListe: memeListe,
-    coefficients: coefficients, verifier: verifier
+    coefficients: coefficients, verifier: verifier,
+    interpolation: interpolation, memeIntervalles: memeIntervalles, texteIntervalles: texteIntervalles,
+    lireIntervalles: lireIntervalles
   };
 })();

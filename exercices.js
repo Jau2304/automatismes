@@ -10,6 +10,7 @@
      serieBac  true = le thème entre dans la série bac
    Pour chaque automatisme :
      id        identifiant fixe — NE JAMAIS LE CHANGER
+     actif     facultatif : false = masqué (pas encore au programme)
      titre     nom affiché
      fiche     fiche de méthode (HTML simple)
      generer() fabrique une question au hasard. Elle renvoie :
@@ -1700,9 +1701,990 @@ const THEMES = (function () {
   ];
 
   /* ============================================================
+     OUTILS POUR LES COURBES, LES SIGNES ET LES INTERVALLES
+     ============================================================ */
+
+  const CF = '<i>C</i><sub>f</sub>', CG = '<i>C</i><sub>g</sub>';
+  const SVG_CF = '<tspan font-style="italic">C</tspan><tspan font-size="9" dy="3">f</tspan>';
+  const SVG_CG = '<tspan font-style="italic">C</tspan><tspan font-size="9" dy="3">g</tspan>';
+  const INF = Infinity;
+
+  function intervalleTexte(a, b) { return "[" + nombre(a) + " ; " + nombre(b) + "]"; }
+
+  // Courbe aléatoire : un nœud à chaque abscisse entière, ordonnées entières,
+  // 2 ou 3 parties monotones (les extremums sont des nœuds).
+  function courbeAleatoire(xmin, xmax, ymin, ymax) {
+    for (let essai = 0; essai < 1000; essai++) {
+      const n = xmax - xmin, nbParties = choix([2, 3, 3]);
+      const longueurs = [];
+      let reste = n, ok = true;
+      for (let r = 0; r < nbParties - 1; r++) {
+        const maxL = reste - 2 * (nbParties - 1 - r);
+        if (maxL < 2) { ok = false; break; }
+        const L = entier(2, maxL);
+        longueurs.push(L); reste -= L;
+      }
+      if (!ok || reste < 2) continue;
+      longueurs.push(reste);
+      let sens = choix([1, -1]), y = entier(ymin + 1, ymax - 1);
+      const ys = [y];
+      longueurs.forEach(function (L) {
+        for (let k = 0; k < L; k++) { y += sens * choix([1, 1, 2, 2, 3]); ys.push(y); }
+        sens = -sens;
+      });
+      const mini = Math.min.apply(null, ys), maxi = Math.max.apply(null, ys);
+      if (mini < ymin || maxi > ymax || maxi - mini < 4) continue;
+      return ys.map(function (v, i) { return [xmin + i, v]; });
+    }
+    return null;
+  }
+
+  function fenetre(noeuds, extraY) {
+    const xs = noeuds.map(function (p) { return p[0]; }), ys = noeuds.map(function (p) { return p[1]; }).concat(extraY || []);
+    return {
+      x: [Math.min(0, xs[0]) - 1, Math.max(0, xs[xs.length - 1]) + 1],
+      y: [Math.min(0, Math.min.apply(null, ys)) - 1, Math.max(0, Math.max.apply(null, ys)) + 1]
+    };
+  }
+
+  // Antécédents de k lisibles exactement (tous sur des nœuds), sinon null
+  function antecedentsNoeuds(noeuds, k) {
+    for (let i = 0; i < noeuds.length - 1; i++) {
+      const a = noeuds[i][1], b = noeuds[i + 1][1];
+      if ((a < k && k < b) || (b < k && k < a)) return null;
+    }
+    return noeuds.filter(function (p) { return p[1] === k; }).map(function (p) { return p[0]; });
+  }
+
+  // La courbe « touche » la hauteur k sans la traverser (extremum local intérieur) ?
+  function toucheSansTraverser(noeuds, k) {
+    for (let i = 1; i < noeuds.length - 1; i++) {
+      if (noeuds[i][1] !== k) continue;
+      const g = noeuds[i - 1][1] - k, d = noeuds[i + 1][1] - k;
+      if (g * d > 0) return true;
+    }
+    return false;
+  }
+
+  // Ensemble des x où un signe vérifie une condition.
+  // xs : abscisses (bornes du domaine et points où le signe peut changer ; ±∞ permis)
+  // sp : signe en chaque point (−1, 0, 1), ss : signe sur chaque intervalle ouvert (−1 ou 1)
+  // op : ">", ">=", "<", "<=". Renvoie une liste d'intervalles, ou null si un point isolé apparaît.
+  function ensembleSigne(xs, sp, ss, op) {
+    const test = function (s) { return op === ">" ? s > 0 : op === ">=" ? s >= 0 : op === "<" ? s < 0 : s <= 0; };
+    const elements = [];
+    xs.forEach(function (x, i) {
+      elements.push({ point: true, x: x, ok: isFinite(x) && test(sp[i]) });
+      if (i < xs.length - 1) elements.push({ point: false, a: x, b: xs[i + 1], ok: test(ss[i]) });
+    });
+    const res = [];
+    let i = 0;
+    while (i < elements.length) {
+      if (!elements[i].ok) { i++; continue; }
+      let j = i;
+      while (j + 1 < elements.length && elements[j + 1].ok) j++;
+      const u = elements[i], v = elements[j];
+      if (i === j && u.point) return null;
+      res.push({ a: u.point ? u.x : u.a, fa: u.point, b: v.point ? v.x : v.b, fb: v.point });
+      i = j + 1;
+    }
+    return res;
+  }
+
+  function signesCourbe(noeuds, k) {
+    const xs = noeuds.map(function (p) { return p[0]; });
+    const sp = noeuds.map(function (p) { return Math.sign(p[1] - k); });
+    const ss = [];
+    for (let i = 0; i < noeuds.length - 1; i++) ss.push(sp[i] !== 0 ? sp[i] : sp[i + 1]);
+    return { xs: xs, sp: sp, ss: ss };
+  }
+
+  function complement(op) { return { ">": "<=", ">=": "<", "<": ">=", "<=": ">" }[op]; }
+  const SYMB = { ">": ">", ">=": "≥", "<": "<", "<=": "≤" };
+
+  // Parties monotones d'une courbe : [{ a, b, sens }]
+  function partiesMonotones(noeuds) {
+    const parts = [];
+    for (let i = 0; i < noeuds.length - 1; i++) {
+      const sens = Math.sign(noeuds[i + 1][1] - noeuds[i][1]);
+      const der = parts[parts.length - 1];
+      if (der && der.sens === sens) der.b = noeuds[i + 1][0];
+      else parts.push({ a: noeuds[i][0], b: noeuds[i + 1][0], sens: sens });
+    }
+    return parts;
+  }
+
+  function texteSolutions(l) {
+    return l.length ? l.map(nombre).join(" ; ") : "aucune";
+  }
+
+  const INTRO_COURBE = function (noeuds) {
+    return "On a tracé ci-dessous la courbe " + CF + " d'une fonction f définie sur " +
+      intervalleTexte(noeuds[0][0], noeuds[noeuds.length - 1][0]) + ". ";
+  };
+
+  function graphiqueCourbe(noeuds, extra) {
+    const fe = fenetre(noeuds, extra && extra.extraY);
+    const g = { x: fe.x, y: fe.y, courbes: [{ noeuds: noeuds, nom: SVG_CF }] };
+    if (extra && extra.droites) g.droites = extra.droites;
+    return g;
+  }
+
+  // Substitution pas à pas : 2 × (−2)² − 3 × (−2) + 1
+  function substitution(c, x0) {
+    let s = "", premier = true;
+    for (let d = c.length - 1; d >= 0; d--) {
+      const k = c[d];
+      if (!k) continue;
+      const abs = Math.abs(k);
+      const signe = k < 0 ? (premier ? "−" : " − ") : (premier ? "" : " + ");
+      let corps;
+      if (d === 0) corps = nombre(abs);
+      else {
+        const base = d === 2 ? (x0 < 0 ? "(" + nombre(x0) + ")²" : nombre(x0) + "²") : rel(x0);
+        corps = (abs === 1 ? "" : nombre(abs) + " × ") + base;
+      }
+      s += signe + corps; premier = false;
+    }
+    return s;
+  }
+  function valeursTermes(c, x0) {
+    const vals = [];
+    for (let d = c.length - 1; d >= 0; d--) if (c[d]) vals.push(c[d] * Math.pow(x0, d));
+    return vals.map(function (v, i) { return i === 0 ? nombre(v) : (v < 0 ? " − " + nombre(-v) : " + " + nombre(v)); }).join("");
+  }
+  function evalPoly(c, x) { return c.reduce(function (acc, k, d) { return acc + k * Math.pow(x, d); }, 0); }
+
+  /* ============================================================
+     THÈME : GÉNÉRALITÉS SUR LES FONCTIONS
+     ============================================================ */
+
+  const fonctions = [
+
+    /* ---------- 1. Calculer une image ---------- */
+    {
+      id: "fct-image",
+      titre: "Calculer une image avec la formule",
+      fiche: `
+        <p>L'image de a par f est f(a) : on remplace x par a dans la formule.</p>
+        <div class="formule">f(x) = 2x² − 3 &nbsp;→&nbsp; f(−2) = 2 × (−2)² − 3 = 5</div>
+        <p>Un point de la courbe de f d'abscisse a a pour ordonnée f(a).</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          On remplace x par le nombre <strong>entre parenthèses</strong>, surtout s'il est négatif.<br>
+          Priorités : le carré d'abord, puis les multiplications, puis les additions.<br>
+          (−2)² = (−2) × (−2) = 4 : le carré d'un nombre négatif est positif.</p>
+        <p class="piege"><strong>Piège</strong> : 2 × (−2)² = 2 × 4 = 8, et pas (2 × (−2))² = 16.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let c;
+        if (!difficile) c = choix([[nz(-9, 9), nz(-5, 5), 0], [nz(-9, 9), 0, choix([1, 2, 3, -1, -2])]]);
+        else c = [nz(-9, 9), nz(-6, 6), choix([1, 2, -1, 3])];
+        const x0 = Math.random() < 0.6 ? -entier(1, 4) : entier(0, 5);
+        const r = evalPoly(c, x0);
+        const point = Math.random() < 0.3;
+        const err = [];
+        if (c[2] && x0 < 0) err.push([evalPoly([c[0], c[1], -c[2]], x0), "Attention : " + "(" + nombre(x0) + ")² = " + x0 * x0 + ". Le carré d'un nombre négatif est positif."]);
+        if (c[2] && Math.abs(c[2]) !== 1) err.push([c[0] + c[1] * x0 + Math.pow(c[2] * x0, 2), "Le carré porte seulement sur x : on calcule " + rel(x0) + "² d'abord, puis on multiplie par " + c[2] + "."]);
+        if (c[1] && x0 < 0) err.push([c[0] - c[1] * x0 + c[2] * x0 * x0, "Attention au signe de " + nombre(c[1]) + " × " + rel(x0) + "."]);
+        return {
+          enonce: point
+            ? "Soit f la fonction définie par f(x) = " + poly(c) + ". Le point A d'abscisse " + nombre(x0) + " appartient à la courbe de f. Quelle est son ordonnée ?"
+            : "Soit f la fonction définie par f(x) = " + poly(c) + ". Calculer f(" + nombre(x0) + ").",
+          type: "nombre", reponse: r, reponseAffichee: nombre(r),
+          explication: (point ? "L'ordonnée de A est f(" + nombre(x0) + "). " : "") +
+            "f(" + nombre(x0) + ") = " + substitution(c, x0) + " = " + valeursTermes(c, x0) + " = <strong>" + nombre(r) + "</strong>.",
+          astuce: c[2] && x0 < 0 ? "(" + nombre(x0) + ")² = (" + nombre(x0) + ") × (" + nombre(x0) + ") = " + x0 * x0 + " : le carré d'un nombre négatif est positif."
+            : x0 < 0 ? "On remplace x par " + rel(x0) + " entre parenthèses, et on applique la règle des signes." : null,
+          erreurs: err
+        };
+      }
+    },
+
+    /* ---------- 2. Calculer un antécédent ---------- */
+    {
+      id: "fct-antecedent",
+      titre: "Calculer un antécédent avec la formule",
+      fiche: `
+        <p>Un antécédent de k par f est un nombre x tel que f(x) = k : on <strong>résout l'équation</strong> f(x) = k.</p>
+        <div class="formule">f(x) = 3x − 2 ; antécédent de 10 : 3x − 2 = 10 → 3x = 12 → x = 4</div>
+        <p class="exemple"><strong>Avec un carré</strong><br>
+          f(x) = x² + 1 ; antécédents de 10 : x² + 1 = 10 → x² = 9 → x = 3 ou x = −3.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Vérifie en calculant l'image de ta réponse : f(4) = 3 × 4 − 2 = 10 ✔.</p>
+        <p class="piege"><strong>Piège</strong> : ne pas confondre avec l'image. L'image de 10 est f(10) ; un antécédent de 10 est un x tel que f(x) = 10.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        if (difficile && Math.random() < 0.6) {
+          const c = nz(-9, 9), s = entier(1, 7), k = s * s + c;
+          return {
+            enonce: "Soit f la fonction définie par f(x) = x² " + (c > 0 ? "+ " + c : "− " + (-c)) + ". Déterminer les antécédents de " + nombre(k) + " par f.",
+            type: "solutions", reponse: [s, -s], reponseAffichee: s + " ; −" + s,
+            consigne: "Donne tous les antécédents, séparés par « ; ».",
+            explication: "On résout x² " + (c > 0 ? "+ " + c : "− " + (-c)) + " = " + nombre(k) + ", soit x² = " + s * s + ". Donc x = " + s + " ou x = −" + s +
+              ". Réponse : <strong>" + s + " ; −" + s + "</strong>.",
+            astuce: "Vérifie : " + s + "² " + (c > 0 ? "+ " + c : "− " + (-c)) + " = " + nombre(k) + " et (−" + s + ")² " + (c > 0 ? "+ " + c : "− " + (-c)) + " = " + nombre(k) + ".",
+            erreurs: [[[k * k + c], "Tu as calculé l'image de " + nombre(k) + ". On cherche les x tels que f(x) = " + nombre(k) + "."], [[s], "N'oublie pas la solution négative : (−" + s + ")² = " + s * s + " aussi."]]
+          };
+        }
+        const a = difficile ? choix([2, 3, 4, 5, -2, -3]) : nz(-6, 6), b = nz(-9, 9);
+        let s, k;
+        if (!difficile) { s = nz(-8, 8); k = a * s + b; }
+        else { do { k = entier(-15, 15); } while ((k - b) % a === 0); s = (k - b) / a; }
+        return {
+          enonce: "Soit f la fonction définie par f(x) = " + affine(a, b) + ". Déterminer l'antécédent de " + nombre(k) + " par f.",
+          type: "fraction", reponse: s, reponseAffichee: fracTexte(k - b, a),
+          explication: "On résout " + affine(a, b) + " = " + nombre(k) + ". " + (a === 1 ? "x" : a === -1 ? "−x" : nombre(a) + "x") + " = " + nombre(k) + " − " + rel(b) + " = " + nombre(k - b) +
+            ", donc x = " + nombre(k - b) + " ÷ " + rel(a) + " = <strong>" + fracHTML(k - b, a) + "</strong>.",
+          astuce: Number.isInteger(s) ? "Vérifie : f(" + nombre(s) + ") = " + nombre(a) + " × " + rel(s) + (b > 0 ? " + " + b : " − " + (-b)) + " = " + nombre(k) + "." : null,
+          erreurs: [[a * k + b, "Tu as calculé l'image de " + nombre(k) + ". Un antécédent de " + nombre(k) + " est un nombre x tel que f(x) = " + nombre(k) + "."],
+                    [arrondi((k + b) / a), "Quand " + nombre(b) + " change de côté, il change de signe."]]
+        };
+      }
+    },
+
+    /* ---------- 3. Lire une image ---------- */
+    {
+      id: "fct-lire-image",
+      titre: "Lire une image sur une courbe",
+      fiche: `
+        <p>Pour lire l'image de a :</p>
+        <p class="exemple">1. On place a sur l'axe des <strong>abscisses</strong> (horizontal).<br>
+          2. On monte (ou on descend) verticalement jusqu'à la courbe.<br>
+          3. On lit l'<strong>ordonnée</strong> du point obtenu sur l'axe vertical : c'est f(a).</p>
+        <p class="calcul"><strong>Astuce</strong><br>
+          Suis une ligne du quadrillage avec le doigt pour ne pas te décaler.</p>
+        <p class="piege"><strong>Piège</strong> : l'image se lit sur l'axe vertical. Ne pas confondre avec un antécédent, qui se lit sur l'axe horizontal.</p>`,
+      generer() {
+        const noeuds = courbeAleatoire(choix([-4, -3]), choix([4, 5]), -4, 6);
+        const p = choix(noeuds), a = p[0], y = p[1];
+        const err = [];
+        const ant = noeuds.filter(function (q) { return q[1] === a; });
+        if (ant.length) err.push([ant[0][0], "Tu as lu un antécédent de " + nombre(a) + " (sur l'axe horizontal). L'image de " + nombre(a) + " se lit sur l'axe vertical."]);
+        return {
+          enonce: INTRO_COURBE(noeuds) + (Math.random() < 0.5 ? "Lire graphiquement l'image de " + nombre(a) + " par f." : "Déterminer graphiquement f(" + nombre(a) + ")."),
+          graphique: graphiqueCourbe(noeuds),
+          type: "nombre", reponse: y, reponseAffichee: nombre(y),
+          explication: "On part de x = " + nombre(a) + " sur l'axe des abscisses, on rejoint la courbe verticalement, puis on lit l'ordonnée du point : f(" + nombre(a) + ") = <strong>" + nombre(y) + "</strong>.",
+          astuce: null,
+          erreurs: err
+        };
+      }
+    },
+
+    /* ---------- 4. Lire des antécédents ---------- */
+    {
+      id: "fct-lire-antecedents",
+      titre: "Lire des antécédents sur une courbe",
+      fiche: `
+        <p>Pour lire les antécédents de k :</p>
+        <p class="exemple">1. On place k sur l'axe des <strong>ordonnées</strong> (vertical).<br>
+          2. On trace la droite horizontale y = k.<br>
+          3. On lit les <strong>abscisses</strong> de tous les points où elle coupe la courbe.</p>
+        <p>Il peut y avoir 0, 1, 2 antécédents ou plus.</p>
+        <p class="piege"><strong>Piège</strong> : ne pas en oublier ! Parcours toute la courbe, de gauche à droite.</p>`,
+      generer() {
+        for (let essai = 0; essai < 200; essai++) {
+          const noeuds = courbeAleatoire(choix([-4, -3]), choix([4, 5]), -4, 6);
+          const k = choix(noeuds)[1];
+          const ant = antecedentsNoeuds(noeuds, k);
+          if (!ant || !ant.length || ant.length > 3) continue;
+          const err = [];
+          const img = noeuds.find(function (q) { return q[0] === k; });
+          if (img) err.push([[img[1]], "Tu as lu l'image de " + nombre(k) + ". Les antécédents de " + nombre(k) + " se lisent sur l'axe horizontal."]);
+          return {
+            enonce: INTRO_COURBE(noeuds) + "Lire graphiquement " + (ant.length > 1 ? "les antécédents" : "le ou les antécédents") + " de " + nombre(k) + " par f.",
+            graphique: graphiqueCourbe(noeuds),
+            type: "solutions", reponse: ant, reponseAffichee: texteSolutions(ant),
+            consigne: "Donne tous les antécédents, séparés par « ; ».",
+            explication: "On trace la droite horizontale y = " + nombre(k) + " et on lit les abscisses des points d'intersection avec la courbe : <strong>" + texteSolutions(ant) + "</strong>.",
+            astuce: ant.length > 1 ? "Il y a " + ant.length + " antécédents : parcours toute la courbe de gauche à droite." : null,
+            erreurs: err
+          };
+        }
+      }
+    },
+
+    /* ---------- 5. Résoudre graphiquement une équation ---------- */
+    {
+      id: "fct-resoudre-equation",
+      titre: "Résoudre graphiquement une équation",
+      fiche: `
+        <p><strong>f(x) = k</strong> : les solutions sont les abscisses des points de la courbe d'ordonnée k (on trace la droite y = k).</p>
+        <p><strong>f(x) = 0</strong> : les solutions sont les abscisses des points où la courbe coupe l'axe des abscisses.</p>
+        <p><strong>f(x) = g(x)</strong> : les solutions sont les abscisses des points d'intersection des deux courbes.</p>
+        <p class="piege"><strong>Piège</strong> : les solutions sont des abscisses (lues sur l'axe horizontal), pas des ordonnées.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        for (let essai = 0; essai < 400; essai++) {
+          const noeuds = courbeAleatoire(choix([-4, -3]), choix([4, 5]), -4, 6);
+          if (!difficile) {
+            const k = Math.random() < 0.4 ? 0 : choix(noeuds)[1];
+            const sol = antecedentsNoeuds(noeuds, k);
+            if (!sol || !sol.length || sol.length > 3) continue;
+            return {
+              enonce: INTRO_COURBE(noeuds) + "Résoudre graphiquement l'équation f(x) = " + nombre(k) + ".",
+              graphique: graphiqueCourbe(noeuds),
+              type: "solutions", reponse: sol, reponseAffichee: texteSolutions(sol),
+              consigne: "Donne toutes les solutions, séparées par « ; ».",
+              explication: (k === 0 ? "Les solutions sont les abscisses des points où la courbe coupe l'axe des abscisses : "
+                : "On trace la droite y = " + nombre(k) + " ; les solutions sont les abscisses des points d'intersection : ") +
+                "<strong>" + texteSolutions(sol) + "</strong>.",
+              astuce: null, erreurs: []
+            };
+          }
+          // f(x) = g(x) avec g affine
+          const a = choix([-2, -1, 1, 2]), b = entier(-3, 4);
+          const g = function (x) { return a * x + b; };
+          const f = M.interpolation(noeuds);
+          const sol = noeuds.filter(function (p) { return p[1] === g(p[0]); }).map(function (p) { return p[0]; });
+          if (!sol.length || sol.length > 3) continue;
+          let propre = true;
+          for (let i = 0; i < noeuds.length - 1 && propre; i++) {
+            let signe = 0;
+            for (let t = 0.03; t < 0.98; t += 0.03) {
+              const x = noeuds[i][0] + t, h = f(x) - g(x);
+              if (Math.abs(h) < 1e-3) { propre = false; break; }
+              const s2 = Math.sign(h);
+              if (signe && s2 !== signe) { propre = false; break; }
+              signe = s2;
+            }
+          }
+          if (!propre) continue;
+          const gr = graphiqueCourbe(noeuds, { droites: [{ a: a, b: b, nom: SVG_CG }], extraY: [] });
+          return {
+            enonce: INTRO_COURBE(noeuds) + "On a aussi tracé la droite " + CG + " représentant la fonction g. Résoudre graphiquement l'équation f(x) = g(x).",
+            graphique: gr,
+            type: "solutions", reponse: sol, reponseAffichee: texteSolutions(sol),
+            consigne: "Donne toutes les solutions, séparées par « ; ».",
+            explication: "Les solutions sont les abscisses des points d'intersection de " + CF + " et " + CG + " : <strong>" + texteSolutions(sol) + "</strong>.",
+            astuce: null,
+            erreurs: [[sol.map(g), "Ce sont les ordonnées des points d'intersection. Les solutions sont leurs abscisses."]]
+          };
+        }
+      }
+    },
+
+    /* ---------- 6. Inéquations, signe, tableau de signes ---------- */
+    {
+      id: "fct-inequations-signe",
+      titre: "Lire une inéquation, un signe, un tableau de signes",
+      fiche: `
+        <p><strong>f(x) &lt; k</strong> : on cherche les abscisses des points de la courbe situés <strong>strictement sous</strong> la droite y = k. Pour f(x) ≤ k, on ajoute les points <strong>sur</strong> la droite.</p>
+        <p><strong>Signe de f</strong> : f est positive là où la courbe est au-dessus de l'axe des abscisses, négative là où elle est en dessous.</p>
+        <p><strong>Tableau de signes</strong> : on lit directement les intervalles où f(x) est positif (+) ou négatif (−) ; f(x) = 0 aux valeurs marquées 0.</p>
+        <p class="exemple"><strong>Crochets</strong><br>
+          Inégalité stricte (&lt; ou &gt;) : la valeur où f(x) = k est exclue → crochet ouvert.<br>
+          Inégalité large (≤ ou ≥) : elle est incluse → crochet fermé.<br>
+          Plusieurs morceaux : on les réunit avec ∪.</p>
+        <p class="piege"><strong>Piège</strong> : on répond avec des abscisses (axe horizontal).</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = choix(["courbe", "signe", "tableau"]);
+        if (forme === "tableau") {
+          const infini = difficile;
+          const nbZeros = choix([1, 2, 2]);
+          let z;
+          do { z = [nz(-4, 4), nz(-4, 4)].slice(0, nbZeros).sort(function (u, v) { return u - v; }); } while (nbZeros === 2 && z[0] === z[1]);
+          const debut = infini ? -INF : Math.min(z[0] - entier(1, 3), -1), fin = infini ? INF : Math.max(z[z.length - 1] + entier(1, 3), 1);
+          const xs = [debut].concat(z, [fin]);
+          let s = choix([1, -1]);
+          const ss = [];
+          for (let i = 0; i < xs.length - 1; i++) { ss.push(s); s = -s; }
+          const sp = xs.map(function (x, i) { return i === 0 ? ss[0] : i === xs.length - 1 ? ss[ss.length - 1] : 0; });
+          const op = choix([">", ">=", "<", "<="]);
+          const sol = ensembleSigne(xs, sp, ss, op);
+          const txt = function (x) { return x === -INF ? "−∞" : x === INF ? "+∞" : nombre(x); };
+          return {
+            enonce: "Voici le tableau de signes d'une fonction f définie sur " + (infini ? "ℝ" : intervalleTexte(debut, fin)) +
+              ". Résoudre l'inéquation f(x) " + SYMB[op] + " 0.",
+            tableau: { type: "signes", x: xs.map(txt), signes: ss.map(function (v) { return v > 0 ? "+" : "−"; }), zeros: sp.map(function (v) { return v === 0; }) },
+            type: "intervalle", reponse: sol, reponseAffichee: M.texteIntervalles(sol),
+            explication: "On lit les intervalles où f(x) est " + (op[0] === ">" ? "positif (+)" : "négatif (−)") +
+              (op.length === 2 ? ", en incluant les valeurs où f(x) = 0" : ", sans les valeurs où f(x) = 0") +
+              " : S = <strong>" + M.texteIntervalles(sol) + "</strong>.",
+            astuce: op.length === 2 ? "Inégalité large (" + SYMB[op] + ") : crochets fermés aux valeurs où f(x) = 0." : "Inégalité stricte (" + SYMB[op] + ") : crochets ouverts aux valeurs où f(x) = 0.",
+            erreurs: [[ensembleSigne(xs, sp, ss, complement(op)) || [], "C'est l'inverse : on cherche où f(x) " + SYMB[op] + " 0."]]
+          };
+        }
+        for (let essai = 0; essai < 400; essai++) {
+          const noeuds = courbeAleatoire(choix([-4, -3]), choix([4, 5]), -4, 6);
+          const k = forme === "signe" ? 0 : choix(noeuds)[1];
+          const ant = antecedentsNoeuds(noeuds, k);
+          if (!ant || !ant.length || toucheSansTraverser(noeuds, k)) continue;
+          const sg = signesCourbe(noeuds, k);
+          if (forme === "signe") {
+            const positive = Math.random() < 0.5, op = positive ? ">=" : "<=";
+            const sol = ensembleSigne(sg.xs, sg.sp, sg.ss, op);
+            if (!sol || !sol.length) continue;
+            return {
+              enonce: INTRO_COURBE(noeuds) + "Sur quel(s) intervalle(s) la fonction f est-elle " + (positive ? "positive" : "négative") + " ?",
+              graphique: graphiqueCourbe(noeuds),
+              type: "intervalle", souple: true, reponse: sol, reponseAffichee: M.texteIntervalles(sol),
+              explication: "f est " + (positive ? "positive là où la courbe est au-dessus" : "négative là où la courbe est en dessous") +
+                " de l'axe des abscisses : <strong>" + M.texteIntervalles(sol) + "</strong>.",
+              astuce: "Repère d'abord les points où la courbe coupe l'axe des abscisses : x = " + ant.map(nombre).join(", ") + ".",
+              erreurs: [[ensembleSigne(sg.xs, sg.sp, sg.ss, positive ? "<=" : ">=") || [], "C'est l'inverse : là, f est " + (positive ? "négative" : "positive") + "."]]
+            };
+          }
+          const op = choix([">", ">=", "<", "<="]);
+          const sol = ensembleSigne(sg.xs, sg.sp, sg.ss, op);
+          if (!sol || !sol.length) continue;
+          const dessous = op[0] === "<";
+          return {
+            enonce: INTRO_COURBE(noeuds) + "Résoudre graphiquement l'inéquation f(x) " + SYMB[op] + " " + nombre(k) + ".",
+            graphique: graphiqueCourbe(noeuds),
+            type: "intervalle", reponse: sol, reponseAffichee: M.texteIntervalles(sol),
+            explication: "On trace la droite y = " + nombre(k) + ". On garde les abscisses des points de la courbe situés " + (dessous ? "sous" : "au-dessus de") +
+              " cette droite" + (op.length === 2 ? " ou sur elle" : " (strictement)") + " : S = <strong>" + M.texteIntervalles(sol) + "</strong>.",
+            astuce: "La courbe coupe la droite y = " + nombre(k) + " en x = " + ant.map(nombre).join(", ") + ". " +
+              (op.length === 2 ? "Inégalité large : crochets fermés en ces valeurs." : "Inégalité stricte : crochets ouverts en ces valeurs."),
+            erreurs: [[ensembleSigne(sg.xs, sg.sp, sg.ss, complement(op)) || [], "C'est l'inverse : ce sont les x où la courbe est " + (dessous ? "au-dessus" : "en dessous") + "."]]
+          };
+        }
+      }
+    },
+
+    /* ---------- 7. Extremums et variations ---------- */
+    {
+      id: "fct-extremums-variations",
+      titre: "Lire un extremum ou des variations",
+      fiche: `
+        <p><strong>Maximum</strong> : la plus grande valeur de f(x), lue sur l'axe des ordonnées (le point le plus haut de la courbe). Il est <strong>atteint</strong> en une valeur de x, lue sur l'axe des abscisses.</p>
+        <p><strong>Minimum</strong> : la plus petite valeur de f(x) (le point le plus bas).</p>
+        <p><strong>Variations</strong> : f est croissante sur un intervalle si la courbe « monte » de gauche à droite, décroissante si elle « descend ».</p>
+        <p class="exemple"><strong>Dans un tableau de variations</strong><br>
+          Les flèches ↗ et ↘ donnent les variations ; les valeurs en haut et en bas sont les maximums et minimums.</p>
+        <p class="piege"><strong>Piège</strong> : un maximum est une valeur de f(x). « Où est-il atteint ? » demande une valeur de x. Les intervalles de variation se lisent sur l'axe des abscisses.</p>`,
+      generer() {
+        for (let essai = 0; essai < 200; essai++) {
+          const noeuds = courbeAleatoire(choix([-4, -3]), choix([4, 5]), -4, 6);
+          const ys = noeuds.map(function (p) { return p[1]; });
+          const max = Math.max.apply(null, ys), min = Math.min.apply(null, ys);
+          const xMax = noeuds.filter(function (p) { return p[1] === max; }), xMin = noeuds.filter(function (p) { return p[1] === min; });
+          if (xMax.length > 1 || xMin.length > 1) continue;
+          const parts = partiesMonotones(noeuds);
+          const avecTableau = Math.random() < 0.4;
+          const domaine = intervalleTexte(noeuds[0][0], noeuds[noeuds.length - 1][0]);
+          let enonce, support = {};
+          if (avecTableau) {
+            const pts = [parts[0].a].concat(parts.map(function (p) { return p.b; }));
+            const vals = pts.map(function (x) { return noeuds.find(function (p) { return p[0] === x; })[1]; });
+            support.tableau = { type: "variations", x: pts.map(nombre), y: vals };
+            enonce = "Voici le tableau de variations d'une fonction f définie sur " + domaine + ". ";
+          } else {
+            support.graphique = graphiqueCourbe(noeuds);
+            enonce = INTRO_COURBE(noeuds);
+          }
+          const v = choix(["max", "min", "xmax", "xmin", "croissante", "decroissante"]);
+          if (v === "max" || v === "min") {
+            const val = v === "max" ? max : min, x = (v === "max" ? xMax : xMin)[0][0];
+            return Object.assign({
+              enonce: enonce + "Quel est le " + (v === "max" ? "maximum" : "minimum") + " de f sur " + domaine + " ?",
+              type: "nombre", reponse: val, reponseAffichee: nombre(val),
+              explication: "Le " + (v === "max" ? "maximum" : "minimum") + " est la " + (v === "max" ? "plus grande" : "plus petite") + " valeur de f(x) : <strong>" + nombre(val) +
+                "</strong>, atteint" + " en x = " + nombre(x) + ".",
+              astuce: null,
+              erreurs: x !== val ? [[x, "C'est la valeur de x où il est atteint. Le " + (v === "max" ? "maximum" : "minimum") + " est la valeur de f(x) : " + nombre(val) + "."]] : []
+            }, support);
+          }
+          if (v === "xmax" || v === "xmin") {
+            const val = v === "xmax" ? max : min, x = (v === "xmax" ? xMax : xMin)[0][0];
+            return Object.assign({
+              enonce: enonce + "En quelle valeur de x le " + (v === "xmax" ? "maximum" : "minimum") + " de f est-il atteint ?",
+              type: "nombre", reponse: x, reponseAffichee: nombre(x),
+              explication: "Le " + (v === "xmax" ? "maximum" : "minimum") + " de f vaut " + nombre(val) + " ; il est atteint en x = <strong>" + nombre(x) + "</strong>.",
+              astuce: null,
+              erreurs: x !== val ? [[val, "C'est la valeur du " + (v === "xmax" ? "maximum" : "minimum") + " (f(x)). On demande la valeur de x où il est atteint."]] : []
+            }, support);
+          }
+          const sens = v === "croissante" ? 1 : -1;
+          const sol = parts.filter(function (p) { return p.sens === sens; }).map(function (p) { return { a: p.a, b: p.b, fa: true, fb: true }; });
+          if (!sol.length) continue;
+          return Object.assign({
+            enonce: enonce + "Sur quel(s) intervalle(s) f est-elle " + v.replace("decroissante", "décroissante") + " ?",
+            type: "intervalle", souple: true, reponse: sol, reponseAffichee: M.texteIntervalles(sol),
+            explication: "f est " + v.replace("decroissante", "décroissante") + " là où " + (avecTableau ? "la flèche " + (sens > 0 ? "monte (↗)" : "descend (↘)") : "la courbe " + (sens > 0 ? "monte" : "descend") + " de gauche à droite") +
+              " : <strong>" + M.texteIntervalles(sol) + "</strong>.",
+            astuce: sol.length > 1 ? "Il y a plusieurs intervalles : on les réunit avec ∪." : null,
+            erreurs: [[parts.filter(function (p) { return p.sens === -sens; }).map(function (p) { return { a: p.a, b: p.b, fa: true, fb: true }; }),
+                       "C'est l'inverse : sur cet intervalle, f est " + (sens > 0 ? "décroissante" : "croissante") + "."],
+                      [[{ a: min, b: max, fa: true, fb: true }], "Les intervalles de variation se lisent sur l'axe des abscisses (valeurs de x)."]]
+          }, support);
+        }
+      }
+    }
+  ];
+
+  /* ============================================================
+     THÈME : FONCTIONS AFFINES ET DROITES
+     ============================================================ */
+
+  const FICHE_COEF = `
+        <p>Le coefficient directeur de la droite passant par A(x<sub>A</sub> ; y<sub>A</sub>) et B(x<sub>B</sub> ; y<sub>B</sub>) est :</p>
+        <div class="formule">a = <sup>y<sub>B</sub> − y<sub>A</sub></sup>⁄<sub>x<sub>B</sub> − x<sub>A</sub></sub></div>`;
+  const FICHE_ORDONNEE = `
+        <p>Si la droite d'équation y = ax + b passe par A(x<sub>A</sub> ; y<sub>A</sub>), alors y<sub>A</sub> = a × x<sub>A</sub> + b, donc :</p>
+        <div class="formule">b = y<sub>A</sub> − a × x<sub>A</sub></div>`;
+
+  const affines = [
+
+    /* ---------- 1. Identifier a et b ---------- */
+    {
+      id: "aff-coefficients",
+      titre: "Identifier a et b",
+      fiche: `
+        <p>Une fonction affine s'écrit f(x) = ax + b :</p>
+        <p class="exemple">a est le <strong>coefficient directeur</strong> (le nombre devant x) ;<br>
+          b est l'<strong>ordonnée à l'origine</strong> (le nombre seul).</p>
+        <p class="exemple"><strong>Exemples</strong><br>
+          f(x) = 3 − 2x = −2x + 3 : a = −2 et b = 3<br>
+          f(x) = x/2 + 1 : a = 1/2 = 0,5 et b = 1<br>
+          f(x) = −x : a = −1 et b = 0 · f(x) = 4 : a = 0 et b = 4</p>
+        <p class="piege"><strong>Pièges</strong> : l'ordre des termes peut changer, et le signe fait partie du coefficient.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let a, b, ecriture;
+        const v = difficile ? choix(["demi", "constante", "moinsx"]) : choix(["standard", "inverse", "inverse", "lineaire"]);
+        if (v === "standard") { a = nz(-9, 9); b = nz(-9, 9); ecriture = affine(a, b); }
+        else if (v === "inverse") { a = nz(-9, 9); b = nz(-9, 9); ecriture = termes([[b, 0], [a, 1]]); }
+        else if (v === "lineaire") { a = nz(-9, 9); b = 0; ecriture = termes([[a, 1]]); }
+        else if (v === "demi") { const k = choix([2, 3, 4]); a = 1 / k; b = nz(-9, 9); ecriture = F("x", k) + (b > 0 ? " + " + b : " − " + (-b)); }
+        else if (v === "constante") { a = 0; b = nz(-9, 9); ecriture = nombre(b); }
+        else { a = -1; b = nz(-9, 9); ecriture = termes([[b, 0], [-1, 1]]); }
+        const demandeA = Math.random() < 0.55;
+        const aT = v === "demi" ? fracTexte(1, Math.round(1 / a)) : nombre(a);
+        return {
+          enonce: "f est la fonction affine définie par f(x) = " + ecriture + ". On l'écrit sous la forme f(x) = ax + b. " +
+            (demandeA ? "Quelle est la valeur de a (coefficient directeur) ?" : "Quelle est la valeur de b (ordonnée à l'origine) ?"),
+          type: "nombre", reponse: demandeA ? a : b, reponseAffichee: demandeA ? aT : nombre(b),
+          explication: "On réécrit f(x) = " + (v === "demi" ? F("1", Math.round(1 / a)) + "x" + (b > 0 ? " + " + b : " − " + (-b)) : (a === 0 ? "0x + " + rel(b) : affine(a, b))) +
+            " : a = " + aT + " (le coefficient de x) et b = " + nombre(b) + " (le nombre seul). Réponse : <strong>" + (demandeA ? aT : nombre(b)) + "</strong>.",
+          astuce: v === "demi" ? F("x", Math.round(1 / a)) + " = " + F(1, Math.round(1 / a)) + " × x." : v === "moinsx" ? "−x = −1 × x : a = −1." : null,
+          erreurs: [[demandeA ? b : a, demandeA ? "C'est b (le nombre seul). a est le coefficient de x." : "C'est a (le coefficient de x). b est le nombre seul."],
+                    [demandeA ? -a : -b, "Le signe fait partie du coefficient."]]
+        };
+      }
+    },
+
+    /* ---------- 2. Coefficient directeur à partir de deux points ---------- */
+    {
+      id: "aff-coef-directeur",
+      titre: "Coefficient directeur à partir de deux points",
+      fiche: FICHE_COEF + `
+        <p class="exemple"><strong>Exemple</strong><br>
+          A(1 ; 100) et B(4 ; 106) : a = (106 − 100) ÷ (4 − 1) = 6 ÷ 3 = 2.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Mets les nombres négatifs entre parenthèses : 3 − (−2) = 5.<br>
+          Garde le même ordre en haut et en bas (B puis A).</p>
+        <p class="piege"><strong>Piège</strong> : c'est la différence des ordonnées (y) divisée par celle des abscisses (x), pas l'inverse.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let xa, ya, xb, yb, a;
+        if (difficile && Math.random() < 0.5) {
+          xa = entier(1, 5); xb = xa + entier(2, 5); a = choix([-20, -10, -5, 2, 5, 10, 20, 50]);
+          ya = choix([100, 150, 200, 250, 300]); yb = ya + a * (xb - xa);
+        } else {
+          a = difficile ? choix([0.5, -0.5, 1.5]) : nz(-4, 4);
+          do { xa = entier(-5, 4); xb = entier(-4, 5); } while (xa === xb || (difficile && (xb - xa) % 2 !== 0));
+          ya = entier(-5, 5); yb = ya + a * (xb - xa);
+        }
+        return {
+          enonce: "Calculer le coefficient directeur de la droite (AB), avec A(" + nombre(xa) + " ; " + nombre(ya) + ") et B(" + nombre(xb) + " ; " + nombre(yb) + ").",
+          type: "nombre", reponse: a, reponseAffichee: nombre(a),
+          explication: "a = " + F("y<sub>B</sub> − y<sub>A</sub>", "x<sub>B</sub> − x<sub>A</sub>") + " = " + F(nombre(yb) + " − " + rel(ya), nombre(xb) + " − " + rel(xa)) +
+            " = " + F(nombre(yb - ya), nombre(xb - xa)) + " = <strong>" + nombre(a) + "</strong>.",
+          astuce: xa < 0 || ya < 0 ? "Soustraire un nombre négatif revient à ajouter son opposé : " + (ya < 0 ? nombre(yb) + " − " + rel(ya) + " = " + nombre(yb - ya) : nombre(xb) + " − " + rel(xa) + " = " + nombre(xb - xa)) + "." : null,
+          erreurs: [[arrondi((xb - xa) / (yb - ya)), "Tu as inversé : c'est la différence des y divisée par la différence des x."],
+                    [-a, "Attention à l'ordre : on soustrait dans le même ordre en haut et en bas (B − A)."],
+                    [yb - ya, "Il reste à diviser par la différence des abscisses, " + nombre(xb - xa) + "."]]
+        };
+      }
+    },
+
+    /* ---------- 3. Lire l'équation d'une droite ---------- */
+    {
+      id: "aff-lire-equation",
+      titre: "Lire l'équation réduite d'une droite",
+      fiche: `
+        <p>Une droite non verticale a une équation de la forme y = ax + b.</p>
+        <p class="exemple"><strong>b</strong> : l'ordonnée du point où la droite coupe l'axe des ordonnées (vertical).<br>
+          <strong>a</strong> : quand x augmente de 1, y varie de a (on monte si a &gt; 0, on descend si a &lt; 0).</p>
+        <p class="calcul"><strong>Astuce</strong><br>
+          Repère deux points de la droite sur des nœuds du quadrillage. Si, de l'un à l'autre, x augmente de 2 et y de 1, alors a = 1 ÷ 2 = 0,5.</p>
+        <p class="piege"><strong>Piège</strong> : une droite qui descend a un coefficient directeur négatif.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const a = difficile ? choix([0.5, -0.5, 1.5, -1.5]) : choix([-3, -2, -1, 1, 2, 3]);
+        const b = entier(-3, 3);
+        const g = { x: [-5, 5], y: [-5, 5], droites: [{ a: a, b: b, nom: '<tspan font-style="italic">d</tspan>' }] };
+        const v = choix(["equation", "equation", "a", "b"]);
+        const pas = Number.isInteger(a) ? 1 : 2;
+        const explA = "En partant du point (0 ; " + nombre(b) + "), quand x augmente de " + pas + ", y " + (a > 0 ? "augmente" : "diminue") + " de " + nombre(Math.abs(a * pas)) +
+          ", donc a = " + (pas > 1 ? nombre(a * pas) + " ÷ " + pas + " = " : "") + nombre(a) + ".";
+        const explB = "La droite coupe l'axe des ordonnées au point (0 ; " + nombre(b) + "), donc b = " + nombre(b) + ".";
+        const intro = "On a tracé ci-dessous une droite d d'équation y = ax + b. ";
+        if (v === "equation") {
+          const c = [b, a];
+          return {
+            enonce: intro + "Donner son équation réduite.", graphique: g,
+            type: "expression", lettres: ["x"], reponseFonction: fonctionPoly([b, a, 0]), reponseAffichee: poly([b, a, 0]),
+            consigne: "Écris seulement ax + b (sans « y = »).",
+            explication: explB + " " + explA + " Donc y = <strong>" + poly([b, a, 0]) + "</strong>.",
+            astuce: null,
+            erreurs: [[fonctionPoly([a, b, 0]), "Tu as inversé a et b : b se lit sur l'axe des ordonnées, a est la pente."],
+                      [fonctionPoly([b, -a, 0]), "Attention au signe de a : la droite " + (a > 0 ? "monte" : "descend") + "."]]
+          };
+        }
+        return {
+          enonce: intro + (v === "a" ? "Quel est son coefficient directeur a ?" : "Quelle est son ordonnée à l'origine b ?"), graphique: g,
+          type: "nombre", reponse: v === "a" ? a : b, reponseAffichee: nombre(v === "a" ? a : b),
+          explication: (v === "a" ? explA : explB).replace(/= (−?[\d,]+)\.$/, "= <strong>$1</strong>."),
+          astuce: null,
+          erreurs: v === "a" ? [[-a, "Attention au signe : la droite " + (a > 0 ? "monte" : "descend") + "."], [b, "C'est b. a est la pente."]]
+            : [[a, "C'est la pente a. b se lit sur l'axe des ordonnées."], [-b, "Lis bien le signe de l'ordonnée."]]
+        };
+      }
+    },
+
+    /* ---------- 4. Ordonnée à l'origine connaissant a et un point ---------- */
+    {
+      id: "aff-ordonnee-origine",
+      titre: "Ordonnée à l'origine connaissant a et un point",
+      fiche: FICHE_ORDONNEE + `
+        <p class="exemple"><strong>Exemple</strong><br>
+          Droite de coefficient directeur 2 passant par A(1 ; 5) : b = 5 − 2 × 1 = 3, donc y = 2x + 3.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Calcule d'abord a × x<sub>A</sub>, puis soustrais-le de y<sub>A</sub> (attention aux signes).</p>
+        <p class="piege"><strong>Piège</strong> : b = y<sub>A</sub> − a × x<sub>A</sub>, et non y<sub>A</sub> + a × x<sub>A</sub>.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const a = difficile ? nz(-5, 5) : nz(1, 5) * choix([1, 1, -1]);
+        const xa = difficile ? nz(-5, 5) : entier(1, 5), b = entier(-8, 8), ya = a * xa + b;
+        return {
+          enonce: "Une droite a pour coefficient directeur " + nombre(a) + " et passe par le point A(" + nombre(xa) + " ; " + nombre(ya) + "). Quelle est son ordonnée à l'origine b ?",
+          type: "nombre", reponse: b, reponseAffichee: nombre(b),
+          explication: "A est sur la droite, donc " + nombre(ya) + " = " + nombre(a) + " × " + rel(xa) + " + b, d'où b = " + nombre(ya) + " − " + rel(a * xa) + " = <strong>" + nombre(b) + "</strong>.",
+          astuce: "On calcule d'abord " + nombre(a) + " × " + rel(xa) + " = " + nombre(a * xa) + ".",
+          erreurs: [[ya + a * xa, "b = y<sub>A</sub> − a × x<sub>A</sub> : on soustrait " + nombre(a * xa) + "."], [ya, "C'est l'ordonnée de A, pas l'ordonnée à l'origine."]]
+        };
+      }
+    },
+
+    /* ---------- 5. Équation d'une droite passant par deux points ---------- */
+    {
+      id: "aff-equation-2-points",
+      titre: "Équation d'une droite passant par deux points",
+      fiche: `
+        <p>Pour trouver l'équation réduite y = ax + b de la droite (AB), on procède en deux étapes.</p>
+        <p><strong>1. Le coefficient directeur</strong></p>` + FICHE_COEF + `
+        <p><strong>2. L'ordonnée à l'origine</strong>, avec le point A</p>` + FICHE_ORDONNEE + `
+        <p class="exemple"><strong>Exemple</strong><br>
+          A(1 ; 3) et B(3 ; 7) : a = (7 − 3) ÷ (3 − 1) = 2, puis b = 3 − 2 × 1 = 1. Donc y = 2x + 1.</p>
+        <p class="calcul"><strong>Vérifier</strong><br>
+          Remplace x par x<sub>B</sub> : on doit retrouver y<sub>B</sub> (2 × 3 + 1 = 7 ✔).</p>
+        <p class="piege"><strong>Piège</strong> : faire les deux étapes dans l'ordre : a d'abord, b ensuite.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const a = difficile ? nz(-5, 5) : nz(1, 4) * choix([1, 1, -1]), b = entier(-6, 6);
+        let xa, xb;
+        do { xa = difficile ? entier(-4, 4) : entier(0, 4); xb = difficile ? entier(-4, 5) : entier(1, 6); } while (xa === xb);
+        if (xa > xb) { const t = xa; xa = xb; xb = t; }
+        const ya = a * xa + b, yb = a * xb + b;
+        return {
+          enonce: "Déterminer l'équation réduite de la droite (AB), avec A(" + nombre(xa) + " ; " + nombre(ya) + ") et B(" + nombre(xb) + " ; " + nombre(yb) + ").",
+          type: "expression", lettres: ["x"], reponseFonction: fonctionPoly([b, a, 0]), reponseAffichee: poly([b, a, 0]),
+          consigne: "Écris seulement ax + b (sans « y = »).",
+          explication: "1. a = " + F(nombre(yb) + " − " + rel(ya), nombre(xb) + " − " + rel(xa)) + " = " + F(nombre(yb - ya), nombre(xb - xa)) + " = " + nombre(a) + ".<br>" +
+            "2. b = y<sub>A</sub> − a × x<sub>A</sub> = " + nombre(ya) + " − " + rel(a) + " × " + rel(xa) + " = " + nombre(b) + ".<br>Donc y = <strong>" + poly([b, a, 0]) + "</strong>.",
+          astuce: "Vérifie avec B : " + nombre(a) + " × " + rel(xb) + (b >= 0 ? " + " + b : " − " + (-b)) + " = " + nombre(yb) + ".",
+          erreurs: [[fonctionPoly([ya + a * xa, a, 0]), "Le coefficient a est juste, mais b = y<sub>A</sub> − a × x<sub>A</sub>."],
+                    [fonctionPoly([b, -a, 0]), "Attention au signe du coefficient directeur."],
+                    [fonctionPoly([ya - xa / a, 1 / a, 0]), "Tu as inversé le calcul de a : c'est (y<sub>B</sub> − y<sub>A</sub>) ÷ (x<sub>B</sub> − x<sub>A</sub>)."]]
+        };
+      }
+    },
+
+    /* ---------- 6. Coordonnée manquante ---------- */
+    {
+      id: "aff-coordonnee",
+      titre: "Coordonnée manquante d'un point d'une droite",
+      fiche: `
+        <p>Un point est sur la droite d'équation y = ax + b si ses coordonnées vérifient l'équation.</p>
+        <p class="exemple"><strong>On connaît x</strong> : on calcule y = ax + b.<br>
+          y = 2x − 3 et A(4 ; ?) : y = 2 × 4 − 3 = 5.</p>
+        <p class="exemple"><strong>On connaît y</strong> : on résout ax + b = y.<br>
+          y = 2x − 3 et B(? ; 7) : 2x − 3 = 7 → 2x = 10 → x = 5.</p>
+        <p class="piege"><strong>Piège</strong> : bien repérer quelle coordonnée est donnée (la première est l'abscisse x).</p>`,
+      generer() {
+        const a = nz(-5, 5), b = nz(-9, 9), x0 = nz(-6, 6), y0 = a * x0 + b;
+        const eq = "y = " + affine(a, b);
+        if (Math.random() < 0.5) {
+          return {
+            enonce: "Le point A(" + nombre(x0) + " ; ?) appartient à la droite d'équation " + eq + ". Quelle est son ordonnée ?",
+            type: "nombre", reponse: y0, reponseAffichee: nombre(y0),
+            explication: "On remplace x par " + rel(x0) + " : y = " + nombre(a) + " × " + rel(x0) + (b > 0 ? " + " + b : " − " + (-b)) + " = <strong>" + nombre(y0) + "</strong>.",
+            astuce: x0 < 0 ? "Règle des signes : " + nombre(a) + " × " + rel(x0) + " = " + nombre(a * x0) + "." : null,
+            erreurs: [[arrondi((x0 - b) / a), "Tu as résolu ax + b = " + nombre(x0) + " : ici " + nombre(x0) + " est l'abscisse, on calcule y."]]
+          };
+        }
+        return {
+          enonce: "Le point B(? ; " + nombre(y0) + ") appartient à la droite d'équation " + eq + ". Quelle est son abscisse ?",
+          type: "fraction", reponse: x0, reponseAffichee: nombre(x0), consigne: "Donne la valeur de x.",
+          explication: "On résout " + affine(a, b) + " = " + nombre(y0) + " : " + nombre(a) + "x = " + nombre(y0 - b) + ", donc x = " + nombre(y0 - b) + " ÷ " + rel(a) + " = <strong>" + nombre(x0) + "</strong>.",
+          astuce: "Vérifie : " + nombre(a) + " × " + rel(x0) + (b > 0 ? " + " + b : " − " + (-b)) + " = " + nombre(y0) + ".",
+          erreurs: [[a * y0 + b, "Tu as calculé l'image de " + nombre(y0) + ". Ici " + nombre(y0) + " est l'ordonnée : on cherche x."], [arrondi((y0 + b) / a), "Quand " + nombre(b) + " change de côté, il change de signe."]]
+        };
+      }
+    },
+
+    /* ---------- 7. Signe de ax + b ---------- */
+    {
+      id: "aff-signe",
+      titre: "Signe de ax + b",
+      fiche: `
+        <p>ax + b s'annule en x = −b ÷ a. Ensuite :</p>
+        <p class="exemple">Si a &gt; 0 (fonction croissante) : ax + b est <strong>négatif</strong> avant cette valeur, <strong>positif</strong> après.<br>
+          Si a &lt; 0 (fonction décroissante) : <strong>positif</strong> avant, <strong>négatif</strong> après.</p>
+        <p class="exemple"><strong>Exemple</strong><br>
+          2x − 6 &gt; 0 : 2x − 6 = 0 pour x = 3 ; a = 2 &gt; 0, donc 2x − 6 &gt; 0 pour x &gt; 3, soit ]3 ; +∞[.</p>
+        <p class="calcul"><strong>Crochets</strong><br>
+          &gt; ou &lt; : crochet ouvert en la valeur qui annule · ≥ ou ≤ : crochet fermé · toujours ouvert du côté de ∞.</p>
+        <p class="piege"><strong>Piège</strong> : quand a est négatif, l'ordre est inversé.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let a, b, z;
+        if (!difficile) { a = nz(-5, 5); z = nz(-6, 6); b = -a * z; }
+        else { do { a = nz(-5, 5); b = nz(-9, 9); } while (b % a === 0); z = -b / a; }
+        const op = choix([">", ">=", "<", "<="]);
+        const xs = [-INF, z, INF], sp = [Math.sign(-a), 0, Math.sign(a)], ss = [-Math.sign(a), Math.sign(a)];
+        const sol = ensembleSigne(xs, sp, ss, op);
+        const zT = fracTexte(-b, a);
+        return {
+          enonce: "Pour quelles valeurs de x a-t-on " + affine(a, b) + " " + SYMB[op] + " 0 ?",
+          type: "intervalle", reponse: sol, reponseAffichee: M.texteIntervalles(sol).replace(nombre(z), zT),
+          explication: affine(a, b) + " = 0 pour x = " + fracHTML(-b, a) + ". Comme a = " + nombre(a) + (a > 0 ? " &gt; 0, l'expression est négative avant puis positive après." : " &lt; 0, l'expression est positive avant puis négative après.") +
+            " Donc S = <strong>" + M.texteIntervalles(sol).replace(nombre(z), zT) + "</strong>.",
+          astuce: op.length === 2 ? "Inégalité large : crochet fermé en " + zT + "." : "Inégalité stricte : crochet ouvert en " + zT + ".",
+          erreurs: [[ensembleSigne(xs, sp, ss, complement(op)), "C'est l'autre côté : " + (a < 0 ? "a est négatif, l'ordre est inversé." : "regarde le signe de a.")]]
+        };
+      }
+    }
+  ];
+
+  /* ============================================================
+     THÈME : SUITES NUMÉRIQUES
+     ============================================================ */
+
+  const U = function (i) { return "u<sub>" + i + "</sub>"; };
+
+  const suites = [
+
+    /* ---------- 1. Formule explicite ---------- */
+    {
+      id: "suite-explicite",
+      titre: "Calculer un terme avec une formule explicite",
+      fiche: `
+        <p>Quand u<sub>n</sub> est donné en fonction de n, on calcule un terme en <strong>remplaçant n</strong> par le rang voulu.</p>
+        <div class="formule">u<sub>n</sub> = 3n − 2 &nbsp;→&nbsp; u<sub>5</sub> = 3 × 5 − 2 = 13</div>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Priorités : puissances et carrés d'abord, puis multiplications, puis additions.</p>
+        <p class="piege"><strong>Piège</strong> : u<sub>5</sub> s'obtient en remplaçant n par 5 (attention à ne pas se décaler d'un rang).</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let formule, f, calcul;
+        const r = difficile ? entier(1, 6) : entier(0, 10);
+        let c = null, k = 1;
+        if (!difficile) c = Math.random() < 0.6 ? [nz(-9, 9), nz(-6, 9), 0] : [nz(-9, 9), 0, 1];
+        else if (Math.random() < 0.5) c = [nz(-9, 9), nz(-5, 5), choix([1, 2, -1])];
+        else k = choix([1, 2, 3, 5]);
+        if (c) {
+          formule = poly(c).replace(/x/g, "n");
+          f = function (n) { return evalPoly(c, n); };
+          calcul = substitution(c, r) + (c[2] ? " = " + valeursTermes(c, r) : "");
+        } else {
+          formule = (k === 1 ? "" : k + " × ") + "2<sup>n</sup>";
+          f = function (n) { return k * Math.pow(2, n); };
+          calcul = (k === 1 ? "" : k + " × ") + "2<sup>" + r + "</sup>" + (k === 1 ? "" : " = " + k + " × " + Math.pow(2, r));
+        }
+        const val = f(r);
+        return {
+          enonce: "La suite (u<sub>n</sub>) est définie pour tout entier n ≥ 0 par u<sub>n</sub> = " + formule + ". Calculer " + U(r) + ".",
+          type: "nombre", reponse: val, reponseAffichee: nombre(val),
+          explication: "On remplace n par " + r + " : " + U(r) + " = " + calcul + " = <strong>" + nombre(val) + "</strong>.",
+          astuce: null,
+          erreurs: [[f(r - 1), "C'est " + U(r - 1) + " : attention au rang, on remplace n par " + r + "."], [f(r + 1), "C'est " + U(r + 1) + " : attention au rang, on remplace n par " + r + "."]]
+        };
+      }
+    },
+
+    /* ---------- 2. Relation de récurrence ---------- */
+    {
+      id: "suite-recurrence",
+      titre: "Calculer des termes avec une relation de récurrence",
+      fiche: `
+        <p>Une suite définie par récurrence est donnée par son premier terme et une relation qui permet de calculer chaque terme à partir du <strong>précédent</strong>.</p>
+        <div class="formule">u<sub>0</sub> = 2 et u<sub>n+1</sub> = 3u<sub>n</sub> − 1</div>
+        <p class="exemple">u<sub>1</sub> = 3 × u<sub>0</sub> − 1 = 3 × 2 − 1 = 5<br>
+          u<sub>2</sub> = 3 × u<sub>1</sub> − 1 = 3 × 5 − 1 = 14</p>
+        <p class="calcul"><strong>Méthode</strong><br>
+          On calcule les termes un par un, dans l'ordre : pour avoir u<sub>3</sub>, il faut u<sub>1</sub> puis u<sub>2</sub>.</p>
+        <p class="piege"><strong>Piège</strong> : u<sub>n+1</sub> est le terme <strong>suivant</strong> u<sub>n</sub>, pas u<sub>n</sub> + 1.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        for (let essai = 0; essai < 100; essai++) {
+          const forme = choix(["ajout", "fois", "affine"]);
+          let a = 1, b = 0;
+          if (forme === "ajout") b = nz(-9, 9);
+          else if (forme === "fois") a = choix([2, 3, -2]);
+          else { a = choix([2, 3]); b = nz(-5, 5); }
+          const debut = difficile && Math.random() < 0.5 ? 1 : 0;
+          const u0 = nz(-5, 8), cible = debut + (difficile ? 3 : 2);
+          const vals = [u0];
+          for (let i = 0; i < cible - debut; i++) vals.push(a * vals[i] + b);
+          if (vals.some(function (v) { return Math.abs(v) > 300; })) continue;
+          const rel2 = (a === 1 ? U("n") : (a === -1 ? "−" : nombre(a)) + U("n")) + (b ? (b > 0 ? " + " + b : " − " + (-b)) : "");
+          let calc = "";
+          for (let i = 1; i < vals.length; i++) {
+            calc += U(debut + i) + " = " + (a === 1 ? "" : nombre(a) + " × ") + rel(vals[i - 1]) + (b ? (b > 0 ? " + " + b : " − " + (-b)) : "") + " = " + nombre(vals[i]) + "<br>";
+          }
+          const r = vals[vals.length - 1];
+          return {
+            enonce: "La suite (u<sub>n</sub>) est définie par " + U(debut) + " = " + nombre(u0) + " et, pour tout n ≥ " + debut + ", u<sub>n+1</sub> = " + rel2 + ". Calculer " + U(cible) + ".",
+            type: "nombre", reponse: r, reponseAffichee: nombre(r),
+            explication: "On calcule les termes un par un :<br>" + calc.replace(/= (−?[\d ]+)<br>$/, "= <strong>$1</strong>"),
+            astuce: null,
+            erreurs: [[vals[vals.length - 2], "C'est " + U(cible - 1) + " : il faut appliquer la relation une fois de plus."],
+                      [a * r + b, "C'est " + U(cible + 1) + " : tu as appliqué la relation une fois de trop."]]
+          };
+        }
+      }
+    },
+
+    /* ---------- 3. Lecture graphique ---------- */
+    {
+      id: "suite-graphique",
+      titre: "Lire un terme sur une représentation graphique",
+      fiche: `
+        <p>Une suite se représente par un nuage de points de coordonnées (n ; u<sub>n</sub>).</p>
+        <p class="exemple"><strong>Lire u<sub>n</sub></strong> : on repère le point d'abscisse n et on lit son ordonnée.<br>
+          <strong>Premier rang où u<sub>n</sub> dépasse une valeur</strong> : on repère la hauteur sur l'axe vertical et on cherche le premier point au-dessus ; on lit son abscisse n.</p>
+        <p class="piege"><strong>Piège</strong> : le rang n se lit sur l'axe horizontal, la valeur u<sub>n</sub> sur l'axe vertical. Le premier point est souvent u<sub>0</sub>.</p>`,
+      generer() {
+        for (let essai = 0; essai < 100; essai++) {
+          const type = choix(["arith", "arith", "acc", "dec"]);
+          const N = 8, vals = [];
+          if (type === "arith") { const r = choix([1, 2, 3]), u0 = entier(0, 5); for (let n = 0; n <= N; n++) vals.push(u0 + r * n); }
+          else if (type === "acc") { let v = entier(1, 3); for (let n = 0; n <= N; n++) { vals.push(v); v += Math.floor(n / 2) + 1; } }
+          else { let v = entier(18, 24); for (let n = 0; n <= N; n++) { vals.push(v); v -= choix([1, 2, 3]); } }
+          const ymax = Math.max.apply(null, vals);
+          if (ymax > 30 || Math.min.apply(null, vals) < 0) continue;
+          const py = ymax > 14 ? 2 : 1;
+          const g = { x: [-1, N + 1], y: [-py, Math.ceil((ymax + py) / py) * py], pasX: 1, pasY: py, uy: 300 / ((ymax + 2 * py)), etiquettesY: py > 1 ? 2 * py : 1,
+            points: vals.map(function (v, n) { return [n, v]; }), nomX: "n",
+            nomY: 'u<tspan font-size="7" dy="2">n</tspan>' };
+          const intro = "On a représenté ci-dessous les premiers termes d'une suite (u<sub>n</sub>), à partir de u<sub>0</sub>. ";
+          if (Math.random() < 0.55) {
+            const n = entier(1, N);
+            return {
+              enonce: intro + "Lire " + U(n) + ".", graphique: g,
+              type: "nombre", reponse: vals[n], reponseAffichee: nombre(vals[n]),
+              explication: "On repère le point d'abscisse " + n + " et on lit son ordonnée : " + U(n) + " = <strong>" + nombre(vals[n]) + "</strong>.",
+              astuce: null,
+              erreurs: [[vals[n - 1], "C'est " + U(n - 1) + " : le premier point est u<sub>0</sub>, attention au décalage."],
+                        [n < N ? vals[n + 1] : -999, "C'est " + U(n + 1) + " : attention au rang."]]
+            };
+          }
+          const croissante = type !== "dec";
+          const i = entier(2, N - 1);
+          // seuil entier strictement entre deux termes consécutifs
+          const seuil = croissante ? vals[i - 1] : vals[i];
+          if (croissante && vals[i] - vals[i - 1] < 1) continue;
+          const rang = croissante ? vals.findIndex(function (v) { return v > seuil; }) : vals.findIndex(function (v) { return v < seuil; });
+          if (rang < 1) continue;
+          return {
+            enonce: intro + "Quel est le plus petit rang n tel que u<sub>n</sub> " + (croissante ? "&gt; " : "&lt; ") + nombre(seuil) + " ?", graphique: g,
+            type: "nombre", reponse: rang, reponseAffichee: nombre(rang),
+            explication: "On cherche le premier point " + (croissante ? "strictement au-dessus" : "strictement en dessous") + " de la hauteur " + nombre(seuil) + " : c'est " + U(rang) + " = " + nombre(vals[rang]) +
+              ". Le rang cherché est n = <strong>" + rang + "</strong>.",
+            astuce: null,
+            erreurs: [[vals[rang], "C'est la valeur du terme. On demande son rang n (axe horizontal)."], [rang - 1, "À ce rang, u<sub>n</sub> = " + nombre(vals[rang - 1]) + " : ce n'est pas encore " + (croissante ? "strictement supérieur" : "strictement inférieur") + " à " + nombre(seuil) + "."]]
+          };
+        }
+      }
+    },
+
+    /* ---------- 4. Modéliser par une relation de récurrence ---------- */
+    {
+      id: "suite-modeliser",
+      titre: "Traduire une situation en relation de récurrence",
+      fiche: `
+        <p>On exprime le terme suivant u<sub>n+1</sub> en fonction du terme actuel u<sub>n</sub> :</p>
+        <p class="exemple">Augmentation de 5 % : on multiplie par 1,05 → u<sub>n+1</sub> = 1,05u<sub>n</sub><br>
+          Diminution de 10 % : on multiplie par 0,9 → u<sub>n+1</sub> = 0,9u<sub>n</sub><br>
+          Ajout de 200 : u<sub>n+1</sub> = u<sub>n</sub> + 200 · Retrait de 3 : u<sub>n+1</sub> = u<sub>n</sub> − 3<br>
+          Baisse de 20 % puis ajout de 50 : u<sub>n+1</sub> = 0,8u<sub>n</sub> + 50</p>
+        <p class="calcul"><strong>À retenir</strong><br>
+          Un pourcentage → on multiplie par le coefficient multiplicateur. Un nombre fixe → on ajoute ou on retire.</p>
+        <p class="piege"><strong>Piège</strong> : augmenter de 5 % n'est pas ajouter 5 : u<sub>n+1</sub> = 1,05u<sub>n</sub>, pas u<sub>n</sub> + 5.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const CTX = [
+          { qui: "Un club de sport", quoi: "adhérents", depuis: "2026" },
+          { qui: "Une chaîne vidéo", quoi: "abonnés", depuis: "2026" },
+          { qui: "Une commune", quoi: "habitants", depuis: "2026" },
+          { qui: "Une association", quoi: "bénévoles", depuis: "2026" }
+        ];
+        const c = choix(CTX), u0 = choix([200, 500, 800, 1000, 1200, 2000]);
+        let phrase, f, aff, expl, err;
+        const v = difficile ? choix(["mixte", "double"]) : choix(["hausse", "baisse", "ajout", "retrait"]);
+        if (v === "hausse" || v === "baisse") {
+          const p = v === "hausse" ? choix([2, 3, 5, 10, 20]) : choix([5, 10, 15, 20]);
+          const cm = arrondi(1 + (v === "hausse" ? p : -p) / 100);
+          phrase = "chaque année, le nombre " + de(c.quoi) + " " + (v === "hausse" ? "augmente" : "diminue") + " de " + pc(p) + ".";
+          f = function (e) { return cm * e.u; }; aff = nombre(cm) + "u<sub>n</sub>";
+          expl = (v === "hausse" ? "Augmenter" : "Diminuer") + " de " + pc(p) + " revient à multiplier par " + nombre(cm) + " : u<sub>n+1</sub> = <strong>" + aff + "</strong>.";
+          err = [[function (e) { return e.u + (v === "hausse" ? p : -p); }, (v === "hausse" ? "Augmenter" : "Diminuer") + " de " + pc(p) + " n'est pas " + (v === "hausse" ? "ajouter " : "retirer ") + p + " : on multiplie par " + nombre(cm) + "."],
+                 [function (e) { return (p / 100) * e.u; }, "C'est seulement la variation (" + pc(p) + " de u<sub>n</sub>). Le coefficient multiplicateur est " + nombre(cm) + "."],
+                 [function (e) { return e.u + (v === "hausse" ? p / 100 : -p / 100); }, "On multiplie par " + nombre(cm) + ", on n'ajoute pas " + nombre(p / 100) + "."]];
+        } else if (v === "ajout" || v === "retrait") {
+          const k = choix([3, 5, 10, 20, 50, 100, 150, 200]);
+          phrase = "chaque année, " + (v === "ajout" ? k + " nouveaux " + c.quoi + " s'ajoutent." : k + " " + c.quoi + " partent.");
+          f = function (e) { return e.u + (v === "ajout" ? k : -k); }; aff = "u<sub>n</sub> " + (v === "ajout" ? "+ " : "− ") + k;
+          expl = "Chaque année on " + (v === "ajout" ? "ajoute" : "retire") + " " + k + " : u<sub>n+1</sub> = <strong>" + aff + "</strong>.";
+          err = [[function (e) { return (1 + (v === "ajout" ? k : -k) / 100) * e.u; }, "Ici, c'est un nombre fixe (" + k + "), pas un pourcentage : on " + (v === "ajout" ? "ajoute" : "retire") + " " + k + "."],
+                 [function (e) { return e.u + (v === "ajout" ? -k : k); }, "Attention au signe : on " + (v === "ajout" ? "ajoute" : "retire") + " " + k + "."]];
+        } else if (v === "mixte") {
+          const p = choix([10, 20, 25]), k = choix([20, 50, 100]), cm = arrondi(1 - p / 100);
+          phrase = "chaque année, " + pc(p) + " des " + c.quoi + " partent, puis " + k + " nouveaux arrivent.";
+          f = function (e) { return cm * e.u + k; }; aff = nombre(cm) + "u<sub>n</sub> + " + k;
+          expl = "Perdre " + pc(p) + " revient à multiplier par " + nombre(cm) + ", puis on ajoute " + k + " : u<sub>n+1</sub> = <strong>" + aff + "</strong>.";
+          err = [[function (e) { return e.u - p + k; }, "Une perte de " + pc(p) + " se traduit par une multiplication par " + nombre(cm) + ", pas par « − " + p + " »."],
+                 [function (e) { return cm * (e.u + k); }, "L'ordre compte : d'abord la baisse de " + pc(p) + ", puis l'ajout de " + k + "."]];
+        } else {
+          phrase = "le nombre " + de(c.quoi) + " double chaque année.";
+          f = function (e) { return 2 * e.u; }; aff = "2u<sub>n</sub>";
+          expl = "Doubler, c'est multiplier par 2 : u<sub>n+1</sub> = <strong>2u<sub>n</sub></strong>.";
+          err = [[function (e) { return e.u + 2; }, "Doubler, c'est multiplier par 2, pas ajouter 2."], [function (e) { return e.u * e.u; }, "Doubler, c'est multiplier par 2, pas élever au carré."]];
+        }
+        return {
+          enonce: c.qui + " compte " + nombre(u0) + " " + c.quoi + " en " + c.depuis + ". On suppose que " + phrase +
+            " On note u<sub>n</sub> le nombre " + de(c.quoi) + " en " + c.depuis + " + n. Exprimer u<sub>n+1</sub> en fonction de u<sub>n</sub>.",
+          type: "expression", lettres: ["u"], reponseFonction: f, reponseAffichee: aff,
+          consigne: "Écris seulement l'expression, sans « u<sub>n+1</sub> = » : utilise la touche u pour u<sub>n</sub>.",
+          explication: expl,
+          astuce: v === "hausse" || v === "baisse" || v === "mixte" ? "Pourcentage → coefficient multiplicateur : on multiplie u<sub>n</sub>." : null,
+          erreurs: err
+        };
+      }
+    }
+  ];
+
+  /* ============================================================
      LISTE DES THÈMES
      Pour activer un thème : visible: true (et serieBac: true
      pour l'inclure dans la série bac), puis publier une version.
+     Pour masquer un seul automatisme, ajouter actif: false
+     dans sa définition (à côté de son id).
      ============================================================ */
 
   return [
@@ -1710,10 +2692,9 @@ const THEMES = (function () {
     { id: "evolutions", titre: "Taux d'évolution", visible: true, serieBac: true, automatismes: evolutions },
     { id: "calcul-numerique", titre: "Calcul numérique", visible: true, serieBac: true, automatismes: calculNumerique },
     { id: "calcul-litteral", titre: "Calcul littéral", visible: true, serieBac: true, automatismes: calculLitteral },
-    { id: "fonctions", titre: "Fonctions : généralités", visible: false, serieBac: false, automatismes: [] },
-    { id: "fonctions-affines", titre: "Fonctions affines et droites", visible: false, serieBac: false, automatismes: [] },
-    { id: "suites-generalites", titre: "Généralités sur les suites", visible: false, serieBac: false, automatismes: [] },
-    { id: "suites-arith-geo", titre: "Suites arithmétiques et géométriques", visible: false, serieBac: false, automatismes: [] },
+    { id: "fonctions", titre: "Généralités sur les fonctions", visible: true, serieBac: true, automatismes: fonctions },
+    { id: "fonctions-affines", titre: "Fonctions affines et droites", visible: true, serieBac: true, automatismes: affines },
+    { id: "suites", titre: "Suites numériques", visible: true, serieBac: true, automatismes: suites },
     { id: "second-degre", titre: "Second degré", visible: false, serieBac: false, automatismes: [] },
     { id: "probabilites", titre: "Probabilités", visible: false, serieBac: false, automatismes: [] }
   ];

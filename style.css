@@ -349,10 +349,33 @@ input[type="text"]:focus { border-color: var(--bleu); }
 .terminer { display: block; width: 100%; text-align: center; padding: 4px 0 10px; }
 .terminer.fort { color: var(--vert); }
 
+/* ---- Graphiques et tableaux ---- */
+.graphique { display: block; width: 100%; max-width: 420px; height: auto; max-height: 38vh; margin: 10px auto 2px; }
+.recap-detail .graphique { max-height: none; }
+.tableau {
+  display: grid;
+  margin: 12px 0 4px;
+  border: 1.5px solid var(--texte);
+  border-radius: 4px;
+  font-size: .95rem;
+  text-align: center;
+  background: #fff;
+}
+.tableau > div { padding: 6px 2px; display: flex; align-items: center; justify-content: center; }
+.tb-tete { border-right: 1.5px solid var(--texte); font-style: italic; font-weight: 600; }
+.tb-x { border-bottom: 1.5px solid var(--texte); font-weight: 600; }
+.tb-signe { font-size: 1.15rem; font-weight: 700; }
+.tb-zero { font-weight: 700; border-left: 1px dashed #98a1ae; border-right: 1px dashed #98a1ae; }
+.tb-haute { min-height: 76px; }
+.tb-var { min-height: 76px; font-weight: 700; }
+.tb-var.haut { align-items: flex-start !important; }
+.tb-var.bas { align-items: flex-end !important; }
+.tb-fleche { font-size: 1.7rem; color: var(--bleu); }
+
 /* ---- Clavier ---- */
 .clavier-extra { display: flex; gap: 6px; margin-bottom: 6px; }
 .clavier-extra button {
-  flex: 1; height: 44px; border: none; border-radius: 10px;
+  flex: 1; min-width: 0; height: 44px; border: none; border-radius: 10px;
   background: var(--bleu-clair); color: var(--bleu);
   font-size: 1.3rem; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .15);
 }
