@@ -43,6 +43,19 @@ button:disabled { cursor: default; opacity: .5; }
 
 sup, sub { font-size: .7em; }
 
+/* Fraction écrite sur deux étages */
+.frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  font-size: .9em;
+  line-height: 1.15;
+  margin: 0 .12em;
+}
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 .2em; }
+.frac > span:last-child { padding: 0 .2em; }
+
 [hidden] { display: none !important; }
 
 /* ============================================================
@@ -337,6 +350,12 @@ input[type="text"]:focus { border-color: var(--bleu); }
 .terminer.fort { color: var(--vert); }
 
 /* ---- Clavier ---- */
+.clavier-extra { display: flex; gap: 6px; margin-bottom: 6px; }
+.clavier-extra button {
+  flex: 1; height: 44px; border: none; border-radius: 10px;
+  background: var(--bleu-clair); color: var(--bleu);
+  font-size: 1.3rem; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .15);
+}
 .clavier { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .clavier button {
   height: 50px;

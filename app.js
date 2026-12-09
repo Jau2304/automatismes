@@ -99,7 +99,10 @@ function echapper(s) {
 }
 
 function sansBalises(html) {
-  return html.replace(/<[^>]+>/g, "");
+  return html
+    .replace(/<span class="frac"><span>(.*?)<\/span><span>(.*?)<\/span><\/span>/g, "$1/$2")
+    .replace(/<sup>(.*?)<\/sup>/g, "^$1")
+    .replace(/<[^>]+>/g, "");
 }
 
 function formaterDuree(ms) {
@@ -376,7 +379,12 @@ function genererQuestion(theme, auto, vus) {
   q.ok = false;
   q.corrigee = false;
   // On ne garde que les erreurs fréquentes différentes de la bonne réponse
-  q.erreurs = (q.erreurs || []).filter(function (e) { return !M.proche(e[0], q.reponse); });
+  q.erreurs = (q.erreurs || []).filter(function (e) {
+    if (typeof e[0] === "number" && typeof q.reponse === "number") return !M.proche(e[0], q.reponse);
+    if (Array.isArray(e[0]) && Array.isArray(q.reponse)) return !M.memeListe(e[0], q.reponse);
+    if (typeof e[0] === "function" && q.reponseFonction) return !M.memeFonction(e[0], q.reponseFonction, q.lettres);
+    return true;
+  });
   return q;
 }
 
@@ -425,7 +433,7 @@ function titreSerie(s) {
 }
 
 function joli(saisie) {
-  return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−");
+  return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−").replace(/;/g, " ; ");
 }
 
 function blocCorrection(q) {
@@ -435,7 +443,14 @@ function blocCorrection(q) {
 }
 
 function consigne(q) {
-  if (q.type === "pourcentage") return "Réponse en %, avec le signe − si c'est une baisse.";
+  if (q.consigne) return q.consigne;
+  switch (q.type) {
+    case "pourcentage": return "Réponse en %.";
+    case "fraction": return "Réponse sous forme d'entier ou de fraction irréductible (touche ÷ pour la barre de fraction).";
+    case "solutions": return "Sépare les solutions par « ; ».";
+    case "expression": return "Utilise la touche x pour la lettre x.";
+  }
+  if (q.forme === "decimal") return "Réponse en écriture décimale.";
   return "";
 }
 
@@ -492,20 +507,29 @@ function ecranSerie() {
       extra = '<button class="lien terminer' + (toutes ? " fort" : "") + '" data-action="terminer">' +
         (toutes ? "✔ Toutes les questions ont une réponse : terminer la série" : "Terminer la série") + '</button>';
     }
-    bas = extra + clavier();
+    bas = extra + clavier(q);
   }
 
   return '<div class="serie">' + haut + carte + saisie + '<div class="bas">' + bas + '</div></div>';
 }
 
-function clavier() {
+function clavier(q) {
   const touches = [
     ["7"], ["8"], ["9"], ["/", "÷", "op"], ["(", "(", "op"], [")", ")", "op"],
     ["4"], ["5"], ["6"], ["*", "×", "op"], ["x", "x", "op"], ["²", "²", "op k-carre"],
     ["1"], ["2"], ["3"], ["-", "−", "op"], ["+", "+", "op"], ["%", "%", "op"],
     ["0"], [",", ","]
   ];
-  let html = '<div class="clavier">';
+  // Touches propres à la question : « ; » pour plusieurs solutions, autres lettres
+  const extras = q.type === "solutions" ? [";"]
+    : (q.lettres || []).filter(function (l) { return l !== "x"; });
+  let html = "";
+  if (extras.length) {
+    html += '<div class="clavier-extra">' + extras.map(function (k) {
+      return '<button class="op" data-key="' + echapper(k) + '">' + echapper(k) + '</button>';
+    }).join("") + '</div>';
+  }
+  html += '<div class="clavier">';
   for (const t of touches) {
     html += '<button class="' + (t[2] || "") + '" data-key="' + echapper(t[0]) + '">' + (t[1] || t[0]) + '</button>';
   }
@@ -534,9 +558,23 @@ function taper(touche) {
   majSaisie();
 }
 
-function detecterErreur(q, v) {
+function detecterErreur(q, r) {
+  if (q.type === "solutions") {
+    for (const e of q.erreurs) if (Array.isArray(e[0]) && M.memeListe(r.valeurs, e[0])) return e[1];
+    if (r.valeurs.length < q.reponse.length) {
+      return "Il y a " + q.reponse.length + " solutions : sépare-les par « ; ».";
+    }
+    return null;
+  }
+  if (q.type === "expression") {
+    for (const e of q.erreurs) {
+      if (typeof e[0] === "function" && M.memeFonction(r.fonction, e[0], q.lettres)) return e[1];
+    }
+    return null;
+  }
+  const v = r.valeur;
   if (v === null || v === undefined) return null;
-  for (const e of q.erreurs) if (M.proche(v, e[0])) return e[1];
+  for (const e of q.erreurs) if (typeof e[0] === "number" && M.proche(v, e[0])) return e[1];
   if (q.type === "pourcentage" && M.proche(v, -q.reponse)) {
     return q.reponse < 0
       ? "Attention au signe : c'est une baisse, le taux est négatif."
@@ -557,7 +595,7 @@ function valider() {
   etat.message = "";
   q.reponseEleve = q.saisie;
   q.ok = r.ok;
-  q.messageErreur = r.ok ? null : detecterErreur(q, r.valeur);
+  q.messageErreur = r.ok ? null : detecterErreur(q, r);
 
   if (s.type === "bac") {
     // Pas de correction pendant la série bac : question suivante sans réponse
@@ -944,8 +982,10 @@ document.addEventListener("keydown", function (e) {
     return;
   }
   if (e.key === "Backspace") { e.preventDefault(); taper("del"); return; }
-  const k = e.key === "." ? "," : e.key === "X" ? "x" : e.key;
-  if (/^[0-9,+\-*/()x%²]$/.test(k)) { e.preventDefault(); taper(k); }
+  const lettres = q.lettres || ["x"];
+  let k = e.key === "." ? "," : e.key;
+  if (k === "X" && lettres.indexOf("X") < 0) k = "x";
+  if (/^[0-9,+\-*/()%²;]$/.test(k) || lettres.indexOf(k) >= 0) { e.preventDefault(); taper(k); }
 });
 
 

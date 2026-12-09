@@ -28,6 +28,8 @@
 const THEMES = (function () {
   const { entier, choix, nombre, pc, taux, pgcd, arrondi, cap } = M;
 
+  const SIGNE = "Réponse en %, avec le signe − si c'est une baisse.";
+
   // Part des questions « difficiles » (0,2 = une sur cinq environ)
   const PART_DIFFICILE = 0.2;
 
@@ -242,6 +244,7 @@ const THEMES = (function () {
         return {
           enonce: enonce,
           type: "pourcentage",
+          consigne: SIGNE,
           reponse: ts,
           reponseAffichee: taux(ts),
           explication: "t = (CM − 1) × 100 = (" + nombre(cm) + " − 1) × 100 = <strong>" + taux(ts) +
@@ -382,6 +385,7 @@ const THEMES = (function () {
         return {
           enonce: cap(c.nom) + " passe de " + val(c, v0) + " à " + val(c, v1) + ". Quel est le taux d'évolution ?",
           type: "pourcentage",
+          consigne: SIGNE,
           reponse: ts,
           reponseAffichee: taux(ts),
           explication: "t = (" + nombre(v1) + " − " + nombre(v0) + ") ÷ " + nombre(v0) + " × 100 = " +
@@ -461,6 +465,7 @@ const THEMES = (function () {
         return {
           enonce: debut + " Quel est le taux d'évolution global ?",
           type: "pourcentage",
+          consigne: SIGNE,
           reponse: tg,
           reponseAffichee: taux(tg),
           explication: calcul + nombre(p) + ".<br>Taux global : (" + nombre(p) + " − 1) × 100 = <strong>" + taux(tg) + "</strong>.",
@@ -529,6 +534,7 @@ const THEMES = (function () {
         return {
           enonce: enonce,
           type: "pourcentage",
+          consigne: SIGNE,
           reponse: tr,
           reponseAffichee: taux(tr),
           explication: "CM = " + nombre(cm) + ". Le coefficient réciproque est 1 ÷ " + nombre(cm) + " = " + nombre(cr) +
@@ -543,16 +549,1167 @@ const THEMES = (function () {
   ];
 
   /* ============================================================
+     OUTILS COMMUNS AUX THÈMES SUIVANTS
+     ============================================================ */
+
+  // Fraction affichée sur deux étages
+  function F(a, b) {
+    return '<span class="frac"><span>' + a + '</span><span>' + b + '</span></span>';
+  }
+  function simplifier(n, d) {
+    if (d < 0) { n = -n; d = -d; }
+    const g = pgcd(n, d) || 1;
+    return [n / g, d / g];
+  }
+  // Fraction simplifiée, en texte (« −7/15 ») ou en affichage (deux étages)
+  function fracTexte(n, d) {
+    const s = simplifier(n, d);
+    return s[1] === 1 ? nombre(s[0]) : (s[0] < 0 ? "−" : "") + Math.abs(s[0]) + "/" + s[1];
+  }
+  function fracHTML(n, d) {
+    const s = simplifier(n, d);
+    return s[1] === 1 ? nombre(s[0]) : (s[0] < 0 ? "−" : "") + F(Math.abs(s[0]), s[1]);
+  }
+  // Nombre relatif entre parenthèses s'il est négatif : (−3)
+  function rel(n) { return n < 0 ? "(" + nombre(n) + ")" : nombre(n); }
+  // « d'élèves », « de clients »
+  function de(nom) { return /^[aeiouyéèêh]/i.test(nom) ? "d'" + nom : "de " + nom; }
+  function ppcm(a, b) { return a * b / pgcd(a, b); }
+
+  // Monôme c·x^d en texte ; premier = sans signe « + » devant
+  function monome(c, d, premier) {
+    const abs = Math.abs(c);
+    const coef = d === 0 ? nombre(abs) : (abs === 1 ? "" : nombre(abs));
+    const lettre = d === 0 ? "" : d === 1 ? "x" : "x²";
+    const signe = c < 0 ? (premier ? "−" : " − ") : (premier ? "" : " + ");
+    return signe + coef + lettre;
+  }
+  // Liste de termes [coef, degré] dans l'ordre donné : « 5x + 3 − 2x »
+  function termes(liste) {
+    let s = "";
+    liste.forEach(function (t, i) { s += monome(t[0], t[1], i === 0); });
+    return s || "0";
+  }
+  // Polynôme [c0, c1, c2] écrit du plus haut degré au plus bas
+  function poly(c) {
+    const liste = [];
+    for (let d = c.length - 1; d >= 0; d--) if (c[d]) liste.push([c[d], d]);
+    return termes(liste);
+  }
+  function fonctionPoly(c) {
+    return function (e) { return c[0] + (c[1] || 0) * e.x + (c[2] || 0) * e.x * e.x; };
+  }
+  // Expression du premier degré ax + b, pour les parenthèses : « 2x − 3 »
+  function affine(a, b) { return termes([[a, 1], [b, 0]].filter(function (t) { return t[0] !== 0; })); }
+
+  /* ============================================================
+     THÈME : PROPORTIONS ET POURCENTAGES
+     ============================================================ */
+
+  const POPULATIONS = [
+    { nom: "élèves", lieu: "un lycée", du: "du lycée",
+      qualites: ["sont demi-pensionnaires", "pratiquent un sport", "viennent en bus", "sont en filière STMG"] },
+    { nom: "salariés", lieu: "une entreprise", du: "de l'entreprise",
+      qualites: ["travaillent à temps partiel", "sont des cadres", "viennent à vélo"] },
+    { nom: "clients", lieu: "un magasin", du: "du magasin",
+      qualites: ["ont la carte de fidélité", "paient sans contact", "ont acheté en promotion"] },
+    { nom: "adhérents", lieu: "un club de sport", du: "du club",
+      qualites: ["ont moins de 18 ans", "pratiquent la natation", "font de la compétition"] },
+    { nom: "spectateurs", lieu: "une salle de concert", du: "de la salle",
+      qualites: ["ont acheté leur billet en ligne", "sont venus en train", "ont moins de 25 ans"] }
+  ];
+  const EFFECTIFS = [20, 40, 50, 60, 80, 100, 120, 150, 200, 240, 250, 300, 400, 500, 600, 800, 1000, 1200];
+  function effectif(p, max) {
+    const ok = EFFECTIFS.filter(function (N) { return Number.isInteger(arrondi(N * p / 100, 6)) && N <= (max || 1e9); });
+    return choix(ok);
+  }
+
+  // Comment retrouver le total (100 %) quand p % correspondent à n
+  function astuceTout(p, n) {
+    const N = arrondi(n * 100 / p), nb = nombre;
+    switch (p) {
+      case 10: return "10 % correspondent à " + nb(n) + " : le total (100 %) est 10 fois plus grand : " + nb(n) + " × 10 = " + nb(N) + ".";
+      case 20: return "20 % correspondent à " + nb(n) + ". Comme 5 × 20 % = 100 %, le total vaut 5 × " + nb(n) + " = " + nb(N) + ".";
+      case 25: return "25 %, c'est le quart : le total est 4 fois plus grand : " + nb(n) + " × 4 = " + nb(N) + ".";
+      case 50: return "50 %, c'est la moitié : le total est le double : " + nb(n) + " × 2 = " + nb(N) + ".";
+      case 4: return "Comme 25 × 4 % = 100 %, le total vaut 25 × " + nb(n) + " = " + nb(N) + ".";
+      case 5: return "Comme 20 × 5 % = 100 %, le total vaut 20 × " + nb(n) + " = " + nb(N) + ".";
+      case 75: return "75 %, ce sont trois quarts : un quart vaut " + nb(n) + " ÷ 3 = " + nb(n / 3) + ", et le total (4 quarts) vaut 4 × " + nb(n / 3) + " = " + nb(N) + ".";
+      default: {
+        const k = p / 10, dix = n / k;
+        return p + " % correspondent à " + nb(n) + ", donc 10 % correspondent à " + nb(n) + " ÷ " + k + " = " + nb(dix) +
+          ", et 100 % à 10 × " + nb(dix) + " = " + nb(N) + ".";
+      }
+    }
+  }
+
+  const proportions = [
+
+    /* ---------- 1. Calculer une proportion en % ---------- */
+    {
+      id: "prop-calculer",
+      titre: "Calculer une proportion en %",
+      fiche: `
+        <p>La proportion d'une partie dans un ensemble, c'est :</p>
+        <div class="formule">p = <sup>effectif de la partie</sup>⁄<sub>effectif total</sub></div>
+        <p>On l'exprime en % en multipliant par 100.</p>
+        <p class="exemple"><strong>Exemple</strong><br>
+          50 élèves sur 200 viennent en bus : p = 50 ÷ 200 = 0,25 = 25 %.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          On écrit la fraction et on la simplifie : 50/200 = 1/4 = 25/100 = 25 %.<br>
+          À connaître : 1/2 = 50 % · 1/4 = 25 % · 3/4 = 75 % · 1/5 = 20 % · 1/10 = 10 %</p>
+        <p class="piege"><strong>Piège</strong> : on divise la partie par le total, et pas l'inverse.</p>`,
+      generer() {
+        const pop = choix(POPULATIONS), qual = choix(pop.qualites);
+        const p = dosage([10, 20, 25, 50, 75], [5, 12, 15, 30, 35, 40, 60, 80]);
+        const N = effectif(p), n = arrondi(N * p / 100);
+        const s = simplifier(n, N);
+        const frac = s[1] === 1 ? String(s[0]) : s[0] + "/" + s[1];
+        return {
+          enonce: choix([
+            "Dans " + pop.lieu + " de " + nombre(N) + " " + pop.nom + ", " + nombre(n) + " " + qual +
+              ". Quelle proportion des " + pop.nom + " " + pop.du + " " + qual + " ?",
+            "Sur les " + nombre(N) + " " + pop.nom + " " + pop.du + ", " + nombre(n) + " " + qual +
+              ". Quelle proportion cela représente-t-il ?"
+          ]),
+          type: "pourcentage",
+          reponse: p,
+          reponseAffichee: pc(p),
+          explication: "Proportion = partie ÷ total = " + nombre(n) + " ÷ " + nombre(N) + " = " + nombre(p / 100) +
+            " = <strong>" + pc(p) + "</strong>.",
+          astuce: "On écrit la fraction et on la simplifie : " + nombre(n) + "/" + nombre(N) + " = " + frac +
+            (s[1] === 100 ? "" : " = " + nombre(p) + "/100") + " = " + pc(p) + ".",
+          erreurs: [
+            [n, "C'est l'effectif de la partie, pas la proportion : on le divise par l'effectif total."],
+            [arrondi(N / n * 100), "Tu as divisé le total par la partie : c'est partie ÷ total."],
+            [arrondi(p / 100), "C'est la proportion en écriture décimale. En %, on multiplie par 100."]
+          ]
+        };
+      }
+    },
+
+    /* ---------- 2. Calculer une partie ---------- */
+    {
+      id: "prop-partie",
+      titre: "Calculer une partie (appliquer un pourcentage)",
+      fiche: `
+        <p>Prendre <em>p</em> % d'une quantité, c'est la multiplier par <sup>p</sup>⁄<sub>100</sub> :</p>
+        <div class="formule">partie = <sup>p</sup>⁄<sub>100</sub> × total</div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          25 % de 480 = 0,25 × 480 = 120.<br>
+          Remise de 20 % sur 60 € : 0,2 × 60 = 12 € de remise.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          10 % : on divise par 10 · 20 % : deux fois 10 %<br>
+          5 % : la moitié de 10 % · 15 % : 10 % + 5 %<br>
+          25 % : le quart · 50 % : la moitié · 75 % : trois quarts</p>
+        <p class="piege"><strong>Piège</strong> : on demande la partie (le montant de la remise), pas ce qui reste.</p>`,
+      generer() {
+        const p = dosage([10, 20, 25, 50, 75], [5, 15, 30, 40, 60]);
+        const variante = choix(["abstrait", "population", "remise"]);
+        const N = effectif(p, variante === "remise" ? 400 : undefined), n = arrondi(N * p / 100);
+        let enonce, unite = "", reste;
+        if (variante === "abstrait") {
+          enonce = "Calculer " + pc(p) + " de " + nombre(N) + ".";
+          reste = "C'est ce qui reste (" + pc(100 - p) + "), pas " + pc(p) + " de " + nombre(N) + ".";
+        } else if (variante === "population") {
+          const pop = choix(POPULATIONS), qual = choix(pop.qualites);
+          enonce = "Dans " + pop.lieu + " de " + nombre(N) + " " + pop.nom + ", " + pc(p) + " " + qual +
+            ". Combien " + de(pop.nom) + " " + qual + " ?";
+          reste = "C'est le nombre " + de(pop.nom) + " qui ne sont pas concernés (" + pc(100 - p) + ").";
+        } else {
+          unite = " €";
+          enonce = "Un article coûte " + nombre(N) + " €. Il bénéficie d'une remise de " + pc(p) +
+            ". Quel est le montant de la remise (en €) ?";
+          reste = "C'est le nouveau prix. On demande le montant de la remise.";
+        }
+        return {
+          enonce: enonce,
+          type: "nombre",
+          reponse: n,
+          reponseAffichee: nombre(n) + unite,
+          explication: pc(p) + " de " + nombre(N) + " = " + nombre(p / 100) + " × " + nombre(N) + " = <strong>" + nombre(n) + unite + "</strong>.",
+          astuce: astucePourcentage(p, N),
+          erreurs: [
+            [arrondi(N - n), reste],
+            [arrondi(N * p), "Tu as oublié de diviser par 100 : " + pc(p) + " = " + nombre(p / 100) + "."]
+          ]
+        };
+      }
+    },
+
+    /* ---------- 3. Retrouver le tout ---------- */
+    {
+      id: "prop-tout",
+      titre: "Retrouver le total connaissant une partie",
+      fiche: `
+        <p>Si <em>p</em> % du total correspondent à une partie connue :</p>
+        <div class="formule">total = partie ÷ <sup>p</sup>⁄<sub>100</sub></div>
+        <p class="exemple"><strong>Exemple</strong><br>
+          120 élèves représentent 25 % du lycée : total = 120 ÷ 0,25 = 480 élèves.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          On cherche combien de fois <em>p</em> % « rentrent » dans 100 % :<br>
+          25 % → 4 fois (× 4) · 20 % → 5 fois (× 5) · 10 % → × 10 · 50 % → × 2 · 5 % → × 20<br>
+          Autre méthode : on calcule d'abord ce que vaut 10 % (ou 1 %).</p>
+        <p class="piege"><strong>Piège</strong> : la valeur donnée est déjà la partie. On ne calcule pas <em>p</em> % de cette valeur.</p>`,
+      generer() {
+        const p = dosage([10, 20, 25, 50], [4, 5, 30, 40, 60, 75]);
+        const N = effectif(p), n = arrondi(N * p / 100);
+        let enonce;
+        if (Math.random() < 0.75) {
+          const pop = choix(POPULATIONS), qual = choix(pop.qualites);
+          enonce = "Dans " + pop.lieu + ", " + nombre(n) + " " + pop.nom + " " + qual + ", ce qui représente " + pc(p) +
+            " des " + pop.nom + ". Quel est le nombre total " + de(pop.nom) + " " + pop.du + " ?";
+        } else {
+          enonce = nombre(n) + " représente " + pc(p) + " d'un nombre. Quel est ce nombre ?";
+        }
+        return {
+          enonce: enonce,
+          type: "nombre",
+          reponse: N,
+          reponseAffichee: nombre(N),
+          explication: "Total × " + nombre(p / 100) + " = " + nombre(n) + ", donc total = " + nombre(n) + " ÷ " + nombre(p / 100) +
+            " = <strong>" + nombre(N) + "</strong>.<br>Vérification : " + pc(p) + " de " + nombre(N) + " = " + nombre(n) + ".",
+          astuce: astuceTout(p, n),
+          erreurs: [
+            [arrondi(n * p / 100), "Tu as calculé " + pc(p) + " de " + nombre(n) + ". Mais " + nombre(n) + " est déjà la partie : on cherche le total."],
+            [arrondi(n * p), "Il faut diviser par " + nombre(p / 100) + " (et pas multiplier par " + p + ")."]
+          ]
+        };
+      }
+    },
+
+    /* ---------- 4. Écrire une proportion autrement ---------- */
+    {
+      id: "prop-ecritures",
+      titre: "Écrire une proportion autrement (décimal, fraction, %)",
+      fiche: `
+        <p>Une même proportion peut s'écrire de trois façons :</p>
+        <div class="formule">25 % = <sup>25</sup>⁄<sub>100</sub> = <sup>1</sup>⁄<sub>4</sub> = 0,25</div>
+        <p class="exemple"><strong>Méthodes</strong><br>
+          % → décimal : on divise par 100 (35 % = 0,35)<br>
+          décimal → % : on multiplie par 100 (0,4 = 40 %)<br>
+          fraction → % : on cherche une fraction égale sur 100 (3/5 = 60/100 = 60 %)<br>
+          % → fraction : on écrit sur 100 et on simplifie (75 % = 75/100 = 3/4)</p>
+        <p class="calcul"><strong>À connaître par cœur</strong><br>
+          la moitié = 1/2 = 50 % · le quart = 1/4 = 25 % · les trois quarts = 3/4 = 75 %<br>
+          le cinquième = 1/5 = 20 % · le dixième = 1/10 = 10 %</p>
+        <p class="piege"><strong>Piège</strong> : diviser par 100, c'est décaler la virgule de 2 rangs (5 % = 0,05 et pas 0,5).</p>`,
+      generer() {
+        const FACILES = [[1, 2], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5], [1, 10], [3, 10], [7, 10], [9, 10]];
+        const DIFFICILES = [[1, 20], [3, 20], [7, 20], [1, 8], [3, 8], [1, 25], [6, 25], [1, 100], [3, 50]];
+        const NOMS = { "1/2": "la moitié", "1/4": "le quart", "3/4": "les trois quarts", "1/5": "le cinquième", "1/10": "le dixième" };
+        const f = dosage(FACILES, DIFFICILES), a = f[0], b = f[1];
+        const p = arrondi(100 * a / b), d = arrondi(a / b);
+        const k = 100 % b === 0 ? 100 / b : null;
+        const sur100 = k ? F(a, b) + " = " + F(a + " × " + k, b + " × " + k) + " = " + F(nombre(p), 100) : null;
+        const nom = NOMS[a + "/" + b];
+        const variantes = ["pc-dec", "dec-pc", "frac-pc", "pc-frac", "frac-dec"];
+        if (nom) variantes.push("nom-pc", "nom-pc");
+        const v = choix(variantes);
+        if (v === "pc-dec") return {
+          enonce: "Écrire " + pc(p) + " sous forme décimale.",
+          type: "nombre", forme: "decimal", reponse: d, reponseAffichee: nombre(d),
+          explication: pc(p) + " = " + F(nombre(p), 100) + " = <strong>" + nombre(d) + "</strong>.",
+          astuce: "Diviser par 100, c'est décaler la virgule de 2 rangs vers la gauche : " + nombre(p) + " → " + nombre(d) + ".",
+          erreurs: [[arrondi(p / 10), "Diviser par 100 : on décale la virgule de 2 rangs, pas d'un seul."],
+                    [p, "Il faut diviser par 100."]]
+        };
+        if (v === "dec-pc") return {
+          enonce: "Écrire " + nombre(d) + " sous forme de pourcentage.",
+          type: "pourcentage", reponse: p, reponseAffichee: pc(p),
+          explication: nombre(d) + " = " + F(nombre(p), 100) + " = <strong>" + pc(p) + "</strong>.",
+          astuce: "Multiplier par 100, c'est décaler la virgule de 2 rangs vers la droite : " + nombre(d) + " → " + nombre(p) + ".",
+          erreurs: [[arrondi(d * 10), "Multiplier par 100 : on décale la virgule de 2 rangs, pas d'un seul."],
+                    [d, "Pour passer en %, on multiplie par 100."]]
+        };
+        if (v === "frac-pc") return {
+          enonce: "Écrire " + F(a, b) + " sous forme de pourcentage.",
+          type: "pourcentage", reponse: p, reponseAffichee: pc(p),
+          explication: (sur100 ? sur100 : F(a, b) + " = " + a + " ÷ " + b + " = " + nombre(d) + " = " + F(nombre(p), 100)) +
+            " = <strong>" + pc(p) + "</strong>.",
+          astuce: k ? "On multiplie le numérateur et le dénominateur par " + k + " pour obtenir un dénominateur de 100." : null,
+          erreurs: [[d, "C'est l'écriture décimale. En %, on multiplie par 100."]]
+        };
+        if (v === "pc-frac") {
+          const g = pgcd(Math.round(p * 10), 1000) / 10;
+          return {
+            enonce: "Écrire " + pc(p) + " sous forme de fraction irréductible.",
+            type: "fraction", reponse: d, reponseAffichee: a + "/" + b,
+            explication: pc(p) + " = " + F(nombre(p), 100) + " = <strong>" + F(a, b) + "</strong>" +
+              (Number.isInteger(p) ? " (on simplifie par " + nombre(100 / b) + ")." : "."),
+            astuce: Number.isInteger(p) ? "On divise le numérateur et le dénominateur par " + nombre(100 / b) + " : " +
+              nombre(p) + " ÷ " + nombre(100 / b) + " = " + a + " et 100 ÷ " + nombre(100 / b) + " = " + b + "." : null,
+            erreurs: []
+          };
+        }
+        if (v === "frac-dec") return {
+          enonce: "Écrire " + F(a, b) + " sous forme décimale.",
+          type: "nombre", forme: "decimal", reponse: d, reponseAffichee: nombre(d),
+          explication: F(a, b) + " = " + a + " ÷ " + b + " = <strong>" + nombre(d) + "</strong>.",
+          astuce: sur100 ? "On écrit la fraction sur 100 : " + sur100 + " = " + nombre(d) + "." : null,
+          erreurs: [[arrondi(b / a), "Tu as divisé " + b + " par " + a + " : c'est " + a + " ÷ " + b + "."]]
+        };
+        return {
+          enonce: cap(nom) + " d'une quantité, cela représente quel pourcentage de cette quantité ?",
+          type: "pourcentage", reponse: p, reponseAffichee: pc(p),
+          explication: cap(nom) + " = " + F(a, b) + " = " + nombre(d) + " = <strong>" + pc(p) + "</strong>.",
+          astuce: null,
+          erreurs: [[d, "C'est l'écriture décimale. En %, on multiplie par 100."]]
+        };
+      }
+    },
+
+    /* ---------- 5. Proportion de proportion ---------- */
+    {
+      id: "prop-de-prop",
+      titre: "Proportion de proportion",
+      fiche: `
+        <p>Si une partie représente p<sub>1</sub> d'un ensemble, et qu'une sous-partie représente p<sub>2</sub> de cette partie, alors la sous-partie représente :</p>
+        <div class="formule">p = p<sub>1</sub> × p<sub>2</sub></div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          40 % des élèves sont externes, et 60 % des externes viennent en bus :<br>
+          0,4 × 0,6 = 0,24 → 24 % des élèves sont externes et viennent en bus.<br>
+          Le tiers du quart : 1/3 × 1/4 = 1/12.</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          60 % de 40 % : 10 % de 40 = 4, donc 60 % de 40 = 6 × 4 = 24, soit 24 %.</p>
+        <p class="piege"><strong>Piège</strong> : on multiplie les proportions, on ne les additionne pas.</p>`,
+      generer() {
+        if (Math.random() < 0.3) {
+          const FR = [[1, 2, "la moitié", "de la moitié"], [1, 3, "le tiers", "du tiers"], [1, 4, "le quart", "du quart"],
+                      [1, 5, "le cinquième", "du cinquième"], [3, 4, "les trois quarts", "des trois quarts"],
+                      [2, 3, "les deux tiers", "des deux tiers"]];
+          const f1 = choix(FR), f2 = choix(FR);
+          const n = f1[0] * f2[0], d = f1[1] * f2[1];
+          return {
+            enonce: "Quelle fraction représente " + f1[2] + " " + f2[3] + " ?",
+            type: "fraction", reponse: n / d, reponseAffichee: fracTexte(n, d),
+            explication: cap(f1[2]) + " " + f2[3] + " : " + F(f1[0], f1[1]) + " × " + F(f2[0], f2[1]) + " = " +
+              F(n, d) + (pgcd(n, d) > 1 ? " = " + fracHTML(n, d) : "") + ". Réponse : <strong>" + fracHTML(n, d) + "</strong>.",
+            astuce: "On multiplie les numérateurs entre eux et les dénominateurs entre eux.",
+            erreurs: [[arrondi(f1[0] / f1[1] + f2[0] / f2[1]), "On ne les additionne pas : « " + f1[2] + " " + f2[3] + " », c'est une multiplication."]]
+          };
+        }
+        const CONTEXTES2 = [
+          { pop: "élèves", lieu: "un lycée", du: "du lycée", g1: "sont externes", q: "viennent en bus" },
+          { pop: "salariés", lieu: "une entreprise", du: "de l'entreprise", g1: "sont des cadres", q: "travaillent à temps partiel" },
+          { pop: "clients", lieu: "un magasin", du: "du magasin", g1: "ont la carte de fidélité", q: "paient sans contact" },
+          { pop: "adhérents", lieu: "un club de sport", du: "du club", g1: "sont mineurs", q: "font de la compétition" },
+          { pop: "spectateurs", lieu: "une salle de concert", du: "de la salle", g1: "ont acheté leur billet en ligne", q: "ont moins de 25 ans" }
+        ];
+        const c = choix(CONTEXTES2);
+        const difficile = Math.random() < PART_DIFFICILE;
+        let p1, p2, r;
+        do {
+          p1 = choix(difficile ? [15, 30, 40, 60, 75] : [20, 40, 50, 60, 80]);
+          p2 = choix(difficile ? [15, 30, 40, 60, 75] : [10, 20, 25, 50]);
+          r = arrondi(p1 * p2 / 100);
+        } while (!Number.isInteger(arrondi(r * 10, 6)));
+        return {
+          enonce: "Dans " + c.lieu + ", " + pc(p1) + " des " + c.pop + " " + c.g1 + ". Parmi eux, " + pc(p2) + " " + c.q +
+            ". Quelle proportion des " + c.pop + " " + c.du + " " + c.g1 + " et " + c.q + " ?",
+          type: "pourcentage", reponse: r, reponseAffichee: pc(r),
+          explication: "On multiplie les proportions : " + nombre(p1 / 100) + " × " + nombre(p2 / 100) + " = " + nombre(r / 100) +
+            ", soit <strong>" + pc(r) + "</strong>.",
+          astuce: "On calcule " + pc(p2) + " de " + nombre(p1) + ". " + astucePourcentage(p2, p1) + " Donc " + pc(r) + ".",
+          erreurs: [
+            [p1, "C'est la première proportion seulement : il faut encore en prendre " + pc(p2) + "."],
+            [p2, "C'est la proportion parmi ceux qui " + c.g1 + " seulement, pas parmi tous les " + c.pop + "."],
+            [arrondi(p1 + p2), "On ne les additionne pas : on multiplie les proportions."]
+          ]
+        };
+      }
+    }
+  ];
+
+  /* ============================================================
+     THÈME : CALCUL NUMÉRIQUE
+     ============================================================ */
+
+  const calculNumerique = [
+
+    /* ---------- 1. Additionner, soustraire des fractions ---------- */
+    {
+      id: "num-fractions-somme",
+      titre: "Additionner, soustraire des fractions",
+      fiche: `
+        <p>Pour additionner ou soustraire des fractions, on les met d'abord au <strong>même dénominateur</strong>, puis on additionne (ou soustrait) les numérateurs :</p>
+        <div class="formule"><sup>a</sup>⁄<sub>d</sub> + <sup>b</sup>⁄<sub>d</sub> = <sup>a + b</sup>⁄<sub>d</sub></div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          2/7 + 3/7 = 5/7<br>
+          2/3 − 1/6 = 4/6 − 1/6 = 3/6 = 1/2<br>
+          4/5 − 1/3 = 12/15 − 5/15 = 7/15</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Si un dénominateur est un multiple de l'autre, on ne transforme qu'une fraction.<br>
+          Sinon, on prend le produit des dénominateurs (5 × 3 = 15).<br>
+          Un entier s'écrit comme une fraction : 1 = 3/3, 2 = 6/3.</p>
+        <p class="piege"><strong>Piège</strong> : on n'additionne jamais les dénominateurs. 1/2 + 1/3 n'est pas 2/5.</p>`,
+      generer() {
+        const plus = Math.random() < 0.5, op = plus ? " + " : " − ", sg = plus ? 1 : -1;
+        let a, b1, c, b2, enonce, n, d, explication, astuce, erreurs = [];
+        const forme = Math.random() < PART_DIFFICILE ? "premiers" : choix(["meme", "multiple", "multiple", "entier"]);
+        if (forme === "entier") {
+          const k = entier(1, 3); b2 = choix([2, 3, 4, 5]);
+          do { c = entier(1, b2 - 1); } while (pgcd(c, b2) !== 1);
+          n = k * b2 + sg * c; d = b2;
+          enonce = "Calculer : " + k + op + F(c, b2) + ".";
+          explication = k + " = " + F(k * b2, b2) + ", donc " + F(k * b2, b2) + op + F(c, b2) + " = " + F(n, d) +
+            (pgcd(n, d) > 1 ? " = " + fracHTML(n, d) : "") + ". Réponse : <strong>" + fracHTML(n, d) + "</strong>.";
+          astuce = "On écrit l'entier comme une fraction de même dénominateur : " + k + " = " + k * b2 + "/" + b2 + ".";
+          erreurs.push([arrondi((k + sg * c) / b2), k + " = " + k * b2 + "/" + b2 + " : on ajoute " + k * b2 + "/" + b2 + ", pas " + k + "/" + b2 + "."]);
+          return { enonce: enonce, type: "fraction", reponse: n / d, reponseAffichee: fracTexte(n, d), explication: explication, astuce: astuce, erreurs: erreurs };
+        }
+        if (forme === "meme") {
+          b1 = b2 = choix([3, 5, 7, 9, 10, 11]);
+          do { a = entier(1, b1 - 1); } while (pgcd(a, b1) !== 1);
+          do { c = entier(1, b1 - 1); } while (pgcd(c, b1) !== 1 || (!plus && c === a));
+          n = a + sg * c; d = b1;
+          explication = "Même dénominateur : " + F(a + (plus ? " + " : " − ") + c, d) + " = " + F(n, d) +
+            (pgcd(n, d) > 1 && n !== 0 ? " = " + fracHTML(n, d) : "") + ". Réponse : <strong>" + fracHTML(n, d) + "</strong>.";
+          astuce = "Même dénominateur : on " + (plus ? "additionne" : "soustrait") + " seulement les numérateurs.";
+        } else {
+          if (forme === "multiple") {
+            b1 = choix([2, 3, 4, 5]); b2 = b1 * choix([2, 3]);
+            if (Math.random() < 0.5) { const t = b1; b1 = b2; b2 = t; }
+          } else {
+            const P = M.melanger([2, 3, 4, 5, 7]);
+            b1 = P[0]; b2 = P[1];
+            if (b1 % b2 === 0 || b2 % b1 === 0) b2 = b1 === 3 ? 4 : 3;
+          }
+          do { a = entier(1, b1 - 1); } while (pgcd(a, b1) !== 1);
+          do { c = entier(1, b2 - 1); } while (pgcd(c, b2) !== 1);
+          const D = ppcm(b1, b2), k1 = D / b1, k2 = D / b2;
+          n = a * k1 + sg * c * k2; d = D;
+          const t1 = k1 === 1 ? F(a, b1) : F(a * k1, D), t2 = k2 === 1 ? F(c, b2) : F(c * k2, D);
+          explication = "Dénominateur commun : " + D + ". " +
+            (k1 !== 1 ? F(a, b1) + " = " + F(a * k1, D) + ". " : "") + (k2 !== 1 ? F(c, b2) + " = " + F(c * k2, D) + ". " : "") +
+            "Donc " + t1 + op + t2 + " = " + F(n, d) + (pgcd(n, d) > 1 ? " = " + fracHTML(n, d) : "") +
+            ". Réponse : <strong>" + fracHTML(n, d) + "</strong>.";
+          astuce = forme === "multiple"
+            ? D + " est un multiple de " + Math.min(b1, b2) + " : on ne transforme que la fraction de dénominateur " + Math.min(b1, b2) + "."
+            : "On prend le produit des dénominateurs : " + b1 + " × " + b2 + " = " + D + ".";
+          if (plus) erreurs.push([arrondi((a + c) / (b1 + b2)), "On n'additionne jamais les dénominateurs : on met d'abord au même dénominateur."]);
+        }
+        enonce = "Calculer : " + F(a, b1) + op + F(c, b2) + ".";
+        return {
+          enonce: enonce,
+          type: "fraction", reponse: n / d, reponseAffichee: fracTexte(n, d),
+          explication: explication, astuce: astuce,
+          erreurs: erreurs.concat([[arrondi(-n / d), "Attention au signe du résultat."]])
+        };
+      }
+    },
+
+    /* ---------- 2. Multiplier, diviser des fractions ---------- */
+    {
+      id: "num-fractions-produit",
+      titre: "Multiplier, diviser des fractions",
+      fiche: `
+        <p><strong>Produit</strong> : on multiplie les numérateurs entre eux et les dénominateurs entre eux.</p>
+        <div class="formule"><sup>a</sup>⁄<sub>b</sub> × <sup>c</sup>⁄<sub>d</sub> = <sup>a × c</sup>⁄<sub>b × d</sub></div>
+        <p><strong>Quotient</strong> : diviser par une fraction, c'est multiplier par son inverse.</p>
+        <div class="formule"><sup>a</sup>⁄<sub>b</sub> ÷ <sup>c</sup>⁄<sub>d</sub> = <sup>a</sup>⁄<sub>b</sub> × <sup>d</sup>⁄<sub>c</sub></div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          2/3 × 9/4 = 18/12 = 3/2<br>
+          Les 3/4 de 20 : 20 ÷ 4 = 5, puis 5 × 3 = 15<br>
+          2/3 ÷ 4/9 = 2/3 × 9/4 = 18/12 = 3/2</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          On simplifie avant de multiplier : dans 2/3 × 9/4, le 9 et le 3 se simplifient par 3, le 2 et le 4 par 2 : 1/1 × 3/2 = 3/2.</p>
+        <p class="piege"><strong>Piège</strong> : pour diviser, on n'oublie pas d'inverser la seconde fraction.</p>`,
+      generer() {
+        const forme = Math.random() < PART_DIFFICILE ? "quotient" : choix(["de", "de", "produit", "entier"]);
+        if (forme === "de") {
+          const b = choix([2, 3, 4, 5, 10]), N = b * entier(2, 12);
+          let a; do { a = entier(1, b - 1); } while (pgcd(a, b) !== 1);
+          const r = N / b * a;
+          return {
+            enonce: "Calculer " + F(a, b) + " de " + N + ".",
+            type: "nombre", reponse: r, reponseAffichee: nombre(r),
+            explication: F(a, b) + " de " + N + " = " + N + " ÷ " + b + " × " + a + " = " + (N / b) + " × " + a + " = <strong>" + r + "</strong>.",
+            astuce: "On divise d'abord par le dénominateur (" + N + " ÷ " + b + " = " + (N / b) + "), puis on multiplie par le numérateur.",
+            erreurs: [[arrondi(N * b / a), "Tu as inversé la fraction : on divise par " + b + " et on multiplie par " + a + "."]]
+          };
+        }
+        if (forme === "entier") {
+          const b = choix([3, 4, 5, 6, 8, 9]), k = choix([2, 3, 4, 5, 6]);
+          let a; do { a = entier(1, b - 1); } while (pgcd(a, b) !== 1);
+          const n = k * a, d = b;
+          return {
+            enonce: "Calculer : " + k + " × " + F(a, b) + ".",
+            type: "fraction", reponse: n / d, reponseAffichee: fracTexte(n, d),
+            explication: k + " × " + F(a, b) + " = " + F(k + " × " + a, b) + " = " + F(n, d) +
+              (pgcd(n, d) > 1 ? " = " + fracHTML(n, d) : "") + ". Réponse : <strong>" + fracHTML(n, d) + "</strong>.",
+            astuce: "On multiplie seulement le numérateur par " + k + ".",
+            erreurs: [[arrondi(a / b), "On multiplie le numérateur par " + k + ", mais pas le dénominateur."]]
+          };
+        }
+        const P = [2, 3, 4, 5, 6, 7, 8, 9];
+        let a, b, c, d;
+        do { a = choix(P.slice(0, 5)); b = choix(P); } while (pgcd(a, b) !== 1 || a === b);
+        do { c = choix(P.slice(0, 5)); d = choix(P); } while (pgcd(c, d) !== 1 || c === d);
+        if (forme === "produit") {
+          const n = a * c, den = b * d;
+          return {
+            enonce: "Calculer : " + F(a, b) + " × " + F(c, d) + ".",
+            type: "fraction", reponse: n / den, reponseAffichee: fracTexte(n, den),
+            explication: F(a, b) + " × " + F(c, d) + " = " + F(a + " × " + c, b + " × " + d) + " = " + F(n, den) +
+              (pgcd(n, den) > 1 ? " = " + fracHTML(n, den) : "") + ". Réponse : <strong>" + fracHTML(n, den) + "</strong>.",
+            astuce: pgcd(a, d) > 1 || pgcd(c, b) > 1 ? "On peut simplifier avant de multiplier, en croisant : " +
+              (pgcd(a, d) > 1 ? a + " et " + d + " se simplifient par " + pgcd(a, d) : c + " et " + b + " se simplifient par " + pgcd(c, b)) + "." : null,
+            erreurs: [[arrondi((a + c) / (b + d)), "On multiplie numérateurs et dénominateurs, on ne les additionne pas."]]
+          };
+        }
+        const n = a * d, den = b * c;
+        return {
+          enonce: "Calculer : " + F(a, b) + " ÷ " + F(c, d) + ".",
+          type: "fraction", reponse: n / den, reponseAffichee: fracTexte(n, den),
+          explication: "Diviser par " + F(c, d) + ", c'est multiplier par son inverse " + F(d, c) + " : " + F(a, b) + " × " + F(d, c) +
+            " = " + F(n, den) + (pgcd(n, den) > 1 ? " = " + fracHTML(n, den) : "") + ". Réponse : <strong>" + fracHTML(n, den) + "</strong>.",
+          astuce: "L'inverse de " + c + "/" + d + " est " + d + "/" + c + " : on retourne la fraction.",
+          erreurs: [[arrondi(a * c / (b * d)), "Pour diviser par une fraction, on multiplie par son inverse (on la retourne)."]]
+        };
+      }
+    },
+
+    /* ---------- 3. Puissances de 10 ---------- */
+    {
+      id: "num-puissances-10",
+      titre: "Puissances de 10",
+      fiche: `
+        <p>Règles de calcul (n et p entiers relatifs) :</p>
+        <div class="formule">10<sup>n</sup> × 10<sup>p</sup> = 10<sup>n+p</sup> &nbsp; · &nbsp; <sup>10<sup>n</sup></sup>⁄<sub>10<sup>p</sup></sub> = 10<sup>n−p</sup> &nbsp; · &nbsp; (10<sup>n</sup>)<sup>p</sup> = 10<sup>n×p</sup></div>
+        <p>Exposant négatif : 10<sup>−n</sup> = <sup>1</sup>⁄<sub>10<sup>n</sup></sub> = 0,0…01 (le 1 est au n<sup>e</sup> rang après la virgule).</p>
+        <p class="exemple"><strong>Exemples</strong><br>
+          10<sup>5</sup> × 10<sup>3</sup> = 10<sup>8</sup> · 10<sup>6</sup> ÷ 10<sup>2</sup> = 10<sup>4</sup><br>
+          10<sup>−3</sup> = 0,001 · 0,0001 = 10<sup>−4</sup><br>
+          10<sup>5</sup> × 10<sup>−8</sup> = 10<sup>−3</sup></p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Pour 0,001, on compte les rangs après la virgule jusqu'au 1 : 3 rangs → 10<sup>−3</sup>.</p>
+        <p class="piege"><strong>Piège</strong> : pour un produit, on additionne les exposants (on ne les multiplie pas).</p>`,
+      generer() {
+        const sup = function (n) { return "10<sup>" + nombre(n) + "</sup>"; };
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["produit-neg", "quotient-neg", "puissance"]) : choix(["produit", "quotient", "vers-decimal", "depuis-decimal"]);
+        const question = " = 10<sup>n</sup>. Quelle est la valeur de n ?";
+        if (forme === "produit" || forme === "produit-neg") {
+          const a = forme === "produit" ? entier(1, 9) : entier(-8, 9) || 2, b = forme === "produit" ? entier(1, 9) : -entier(1, 9);
+          return {
+            enonce: sup(a) + " × " + sup(b) + question, type: "nombre", reponse: a + b, reponseAffichee: nombre(a + b),
+            explication: "On additionne les exposants : " + nombre(a) + " + " + rel(b) + " = <strong>" + nombre(a + b) + "</strong>.",
+            astuce: b < 0 ? "Ajouter " + rel(b) + ", c'est soustraire " + (-b) + " : " + nombre(a) + " − " + (-b) + " = " + nombre(a + b) + "." : null,
+            erreurs: [[a * b, "Pour un produit, on additionne les exposants (on ne les multiplie pas)."]]
+          };
+        }
+        if (forme === "quotient" || forme === "quotient-neg") {
+          let a, b;
+          if (forme === "quotient") { b = entier(1, 6); a = b + entier(1, 6); }
+          else { a = entier(-5, 4); b = choix([entier(-6, -1), entier(2, 7)]); }
+          return {
+            enonce: F(sup(a), sup(b)) + question, type: "nombre", reponse: a - b, reponseAffichee: nombre(a - b),
+            explication: "On soustrait les exposants : " + nombre(a) + " − " + rel(b) + " = <strong>" + nombre(a - b) + "</strong>.",
+            astuce: b < 0 ? "Soustraire " + rel(b) + ", c'est ajouter " + (-b) + "." : null,
+            erreurs: [[a + b, "Pour un quotient, on soustrait les exposants (exposant du haut − exposant du bas)."],
+                      [b - a, "C'est l'exposant du haut moins l'exposant du bas."]]
+          };
+        }
+        if (forme === "puissance") {
+          const a = choix([2, 3, 4, -2, -3]), b = choix([2, 3]);
+          return {
+            enonce: "(" + sup(a) + ")<sup>" + b + "</sup>" + question, type: "nombre", reponse: a * b, reponseAffichee: nombre(a * b),
+            explication: "Pour une puissance de puissance, on multiplie les exposants : " + nombre(a) + " × " + b + " = <strong>" + nombre(a * b) + "</strong>.",
+            astuce: "(" + sup(a) + ")<sup>" + b + "</sup> = " + Array(b).fill(sup(a)).join(" × ") + ".",
+            erreurs: [[a + b, "Pour une puissance de puissance, on multiplie les exposants."]]
+          };
+        }
+        const k = entier(1, 4), dec = arrondi(Math.pow(10, -k));
+        if (forme === "vers-decimal") return {
+          enonce: "Donner l'écriture décimale de " + sup(-k) + ".", type: "nombre", forme: "decimal",
+          reponse: dec, reponseAffichee: nombre(dec),
+          explication: sup(-k) + " = " + F(1, sup(k)) + " = <strong>" + nombre(dec) + "</strong> (le 1 est au rang " + k + " après la virgule).",
+          astuce: null,
+          erreurs: [[arrondi(Math.pow(10, -k - 1)), "Il y a un zéro de trop : le 1 doit être au rang " + k + " après la virgule."],
+                    [arrondi(Math.pow(10, -k + 1)), "Il manque un zéro : le 1 doit être au rang " + k + " après la virgule."],
+                    [Math.pow(10, k), "L'exposant est négatif : le résultat est plus petit que 1."]]
+        };
+        return {
+          enonce: nombre(dec) + question, type: "nombre", reponse: -k, reponseAffichee: nombre(-k),
+          explication: nombre(dec) + " = " + F(1, sup(k)) + " = " + sup(-k) + ", donc n = <strong>" + nombre(-k) + "</strong>.",
+          astuce: "On compte les rangs après la virgule jusqu'au 1 : " + k + " rang" + (k > 1 ? "s" : "") + " → n = " + nombre(-k) + ".",
+          erreurs: [[k, "Le nombre est plus petit que 1 : l'exposant est négatif."],
+                    [-(k + 1), "On compte les rangs après la virgule jusqu'au 1 compris : " + k + "."]]
+        };
+      }
+    },
+
+    /* ---------- 4. Calculer avec des nombres relatifs ---------- */
+    {
+      id: "num-relatifs",
+      titre: "Calculer avec des nombres relatifs",
+      fiche: `
+        <p><strong>Addition</strong><br>
+          Même signe : on additionne les distances à 0 et on garde le signe. −3 + (−5) = −8<br>
+          Signes contraires : on soustrait les distances à 0 et on garde le signe du nombre le plus éloigné de 0. −8 + 5 = −3</p>
+        <p><strong>Soustraction</strong> : soustraire un nombre, c'est ajouter son opposé.</p>
+        <div class="formule">−2 − (−7) = −2 + 7 = 5</div>
+        <p><strong>Multiplication et division</strong> : règle des signes.</p>
+        <div class="formule">(−) × (−) = (+) &nbsp; · &nbsp; (−) × (+) = (−)</div>
+        <p><strong>Priorités</strong> : puissances, puis × et ÷, puis + et −. 5 − 2 × (−3) = 5 − (−6) = 11</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Pense à un compte en banque : −8 + 5, tu dois 8 € et tu en reçois 5 → tu dois encore 3 € : −3.</p>
+        <p class="piege"><strong>Piège</strong> : −3² = −9 (le carré ne porte que sur 3), mais (−3)² = 9.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["priorite", "priorite", "carre"]) : choix(["addition", "addition", "produit"]);
+
+        // Explication d'une somme x + y (y signé)
+        function expliqueSomme(x, y) {
+          const r = x + y;
+          if (x === 0 || y === 0) return nombre(x) + " + " + rel(y) + " = " + nombre(r) + ".";
+          if ((x > 0) === (y > 0)) {
+            return "Même signe : on additionne " + Math.abs(x) + " + " + Math.abs(y) + " = " + Math.abs(r) +
+              " et on garde le signe " + (x > 0 ? "+" : "−") + " : " + nombre(r) + ".";
+          }
+          const g = Math.max(Math.abs(x), Math.abs(y)), p = Math.min(Math.abs(x), Math.abs(y));
+          return "Signes contraires : on calcule " + g + " − " + p + " = " + (g - p) +
+            (r === 0 ? "." : " et on garde le signe du nombre le plus éloigné de 0 : " + nombre(r) + ".");
+        }
+        function banque(x, y) {
+          const r = x + y;
+          const debut = x < 0 ? "Tu dois " + (-x) + " €" : "Tu as " + x + " €";
+          const action = y < 0 ? " et tu dépenses " + (-y) + " €" : " et tu reçois " + y + " €";
+          const fin = r < 0 ? " : tu dois " + (-r) + " €, soit " + nombre(r) + "." : r === 0 ? " : il te reste 0 €." : " : il te reste " + r + " €, soit " + r + ".";
+          return "Avec un compte en banque : " + debut + action + fin;
+        }
+
+        if (forme === "addition") {
+          const x = choix([-1, 1]) * entier(1, 15), y = entier(1, 15);
+          const v = choix(["plus", "moins", "moins-neg", "plus-neg"]);
+          let enonce, ys, prefixe = "";
+          if (v === "plus") { enonce = nombre(x) + " + " + y; ys = y; }
+          else if (v === "moins") { enonce = nombre(x) + " − " + y; ys = -y; }
+          else if (v === "moins-neg") { enonce = nombre(x) + " − (" + nombre(-y) + ")"; ys = y; prefixe = "Soustraire " + rel(-y) + ", c'est ajouter " + y + " : " + nombre(x) + " + " + y + ". "; }
+          else { enonce = nombre(x) + " + (" + nombre(-y) + ")"; ys = -y; prefixe = "Ajouter " + rel(-y) + ", c'est soustraire " + y + " : " + nombre(x) + " − " + y + ". "; }
+          const r = x + ys;
+          const err = [[-r, "Attention au signe du résultat."]];
+          if (v === "moins-neg") err.push([x - y, "Soustraire un nombre négatif revient à ajouter son opposé : − (" + nombre(-y) + ") = + " + y + "."]);
+          return {
+            enonce: "Calculer : " + enonce + ".", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+            explication: prefixe + expliqueSomme(x, ys).replace(/\.$/, "") + ". Réponse : <strong>" + nombre(r) + "</strong>.",
+            astuce: banque(x, ys),
+            erreurs: err
+          };
+        }
+        if (forme === "produit") {
+          const a = choix([-1, 1]) * entier(2, 9), b = choix([-1, 1]) * entier(2, 9);
+          const memeSigne = (a > 0) === (b > 0);
+          if (Math.random() < 0.5) {
+            const r = a * b;
+            return {
+              enonce: "Calculer : " + rel(a) + " × " + rel(b) + ".", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+              explication: (memeSigne ? "Deux nombres de même signe : le produit est positif. " : "Deux nombres de signes contraires : le produit est négatif. ") +
+                Math.abs(a) + " × " + Math.abs(b) + " = " + Math.abs(r) + ", donc <strong>" + nombre(r) + "</strong>.",
+              astuce: null,
+              erreurs: [[-r, "Attention à la règle des signes : " + (memeSigne ? "(−) × (−) = (+)." : "(−) × (+) = (−).")]]
+            };
+          }
+          const c = a * b;
+          return {
+            enonce: "Calculer : " + rel(c) + " ÷ " + rel(a) + ".", type: "nombre", reponse: b, reponseAffichee: nombre(b),
+            explication: ((c > 0) === (a > 0) ? "Même signe : le quotient est positif. " : "Signes contraires : le quotient est négatif. ") +
+              Math.abs(c) + " ÷ " + Math.abs(a) + " = " + Math.abs(b) + ", donc <strong>" + nombre(b) + "</strong>.",
+            astuce: null,
+            erreurs: [[-b, "Attention à la règle des signes pour la division (la même que pour la multiplication)."]]
+          };
+        }
+        if (forme === "priorite") {
+          const a = entier(-9, 12) || 5, b = entier(2, 6), c = -entier(2, 6);
+          const v = choix(["a-bc", "a+bc", "bc-a", "div"]);
+          if (v === "div") {
+            const d = entier(2, 5), q = -entier(2, 6), n = d * q, e = entier(1, 9);
+            const r = n / d + e;
+            return {
+              enonce: "Calculer : " + nombre(n) + " ÷ " + d + " + " + e + ".", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+              explication: "La division d'abord : " + nombre(n) + " ÷ " + d + " = " + nombre(q) + ". Puis " + nombre(q) + " + " + e + " = <strong>" + nombre(r) + "</strong>.",
+              astuce: banque(q, e),
+              erreurs: [[arrondi(n / (d + e)), "La division passe avant l'addition."], [-r, "Attention au signe."]]
+            };
+          }
+          const m = b * c;
+          if (v === "bc-a") {
+            const r = m - a;
+            return {
+              enonce: "Calculer : " + b + " × " + rel(c) + " − " + rel(a) + ".", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+              explication: "La multiplication d'abord : " + b + " × " + rel(c) + " = " + nombre(m) + ". Puis " + nombre(m) + " − " + rel(a) +
+                (a < 0 ? " = " + nombre(m) + " + " + (-a) : "") + " = <strong>" + nombre(r) + "</strong>.",
+              astuce: banque(m, -a),
+              erreurs: [[-r, "Attention au signe."], [m + a, "Soustraire " + rel(a) + " : attention au signe."]]
+            };
+          }
+          const plus = v === "a+bc", r = plus ? a + m : a - m;
+          return {
+            enonce: "Calculer : " + nombre(a) + (plus ? " + " : " − ") + b + " × " + rel(c) + ".", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+            explication: "La multiplication d'abord : " + b + " × " + rel(c) + " = " + nombre(m) + ". Puis " + nombre(a) + (plus ? " + " : " − ") + rel(m) +
+              " = " + nombre(a) + (plus ? " − " : " + ") + Math.abs(m) + " = <strong>" + nombre(r) + "</strong>.",
+            astuce: plus ? "Ajouter " + rel(m) + ", c'est soustraire " + Math.abs(m) + "." : "Soustraire " + rel(m) + ", c'est ajouter " + Math.abs(m) + ".",
+            erreurs: [[plus ? (a + b) * c : (a - b) * c, "Attention aux priorités : la multiplication passe avant " + (plus ? "l'addition" : "la soustraction") + "."],
+                      [plus ? a - m : a + m, "Attention au signe de " + b + " × " + rel(c) + " = " + nombre(m) + "."]]
+          };
+        }
+        // Carrés et puissances : le piège −3²
+        const n = entier(2, 6);
+        const v = choix(["-n2", "(-n)2", "(-n)3", "a-n2"]);
+        if (v === "-n2") return {
+          enonce: "Calculer : −" + n + "².", type: "nombre", reponse: -n * n, reponseAffichee: nombre(-n * n),
+          explication: "Le carré ne porte que sur " + n + " : −" + n + "² = −(" + n + " × " + n + ") = <strong>" + nombre(-n * n) + "</strong>.",
+          astuce: "Sans parenthèses, le signe − n'est pas élevé au carré.",
+          erreurs: [[n * n, "Le carré ne porte que sur " + n + " (pas de parenthèses) : −" + n + "² = −" + n * n + "."]]
+        };
+        if (v === "(-n)2") return {
+          enonce: "Calculer : (−" + n + ")².", type: "nombre", reponse: n * n, reponseAffichee: nombre(n * n),
+          explication: "(−" + n + ")² = (−" + n + ") × (−" + n + ") = <strong>" + n * n + "</strong> (le produit de deux négatifs est positif).",
+          astuce: null,
+          erreurs: [[-n * n, "Avec les parenthèses, c'est (−" + n + ") × (−" + n + ") : le résultat est positif."]]
+        };
+        if (v === "(-n)3") {
+          const k = choix([2, 3]), r = Math.pow(-k, 3);
+          return {
+            enonce: "Calculer : (−" + k + ")³.", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+            explication: "(−" + k + ")³ = (−" + k + ") × (−" + k + ") × (−" + k + ") = " + (k * k) + " × (−" + k + ") = <strong>" + nombre(r) + "</strong>.",
+            astuce: "Un nombre négatif élevé à une puissance impaire reste négatif.",
+            erreurs: [[-r, "Trois facteurs négatifs : le résultat est négatif."], [-3 * k, "(−" + k + ")³ n'est pas 3 × (−" + k + ") : c'est (−" + k + ") × (−" + k + ") × (−" + k + ")."]]
+          };
+        }
+        const a = entier(1, 10), r = a - n * n;
+        return {
+          enonce: "Calculer : " + a + " − " + n + "².", type: "nombre", reponse: r, reponseAffichee: nombre(r),
+          explication: "Le carré d'abord : " + n + "² = " + n * n + ". Puis " + a + " − " + n * n + " = <strong>" + nombre(r) + "</strong>.",
+          astuce: banque(a, -n * n),
+          erreurs: [[Math.pow(a - n, 2), "Le carré passe avant la soustraction."], [a + n * n, "Attention : on soustrait " + n * n + "."]]
+        };
+      }
+    }
+  ];
+
+  /* ============================================================
+     THÈME : CALCUL LITTÉRAL
+     ============================================================ */
+
+  function nz(a, b) { let v; do { v = entier(a, b); } while (v === 0); return v; }
+
+  const calculLitteral = [
+
+    /* ---------- 1. Réduire une expression ---------- */
+    {
+      id: "lit-reduire",
+      titre: "Réduire une expression",
+      fiche: `
+        <p>Réduire, c'est regrouper les termes <strong>de même nature</strong> : les x² ensemble, les x ensemble, les nombres ensemble.</p>
+        <div class="formule">5x + 3 − 2x + 7 = 3x + 10</div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          4x² − x + 2x² + 3x = 6x² + 2x<br>
+          x + 3x + x² = x² + 4x</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          x, c'est 1x : 5x − x = 4x.<br>
+          Chaque terme garde le signe qui le précède.</p>
+        <p class="piege"><strong>Piège</strong> : x² et x ne se regroupent pas. 2x + 3 n'est pas 5x.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        let liste;
+        if (!difficile) {
+          liste = [[nz(1, 9), 1], [nz(-9, 9), 0], [nz(-9, 9), 1], [nz(-9, 9), 0]];
+          if (liste[0][0] + liste[2][0] === 0) liste[2][0] += 1;
+          if (liste[1][0] + liste[3][0] === 0) liste[3][0] += 1;
+          liste = [liste[0]].concat(M.melanger(liste.slice(1)));
+        } else {
+          liste = [[nz(1, 6), 2], [nz(-9, 9), 1], [nz(-6, 6), 2], [nz(-9, 9), 1]];
+          if (Math.random() < 0.5) liste.push([nz(-9, 9), 0]);
+          if (liste[0][0] + liste[2][0] === 0) liste[2][0] += 1;
+          if (liste[1][0] + liste[3][0] === 0) liste[3][0] += 1;
+          liste = [liste[0]].concat(M.melanger(liste.slice(1)));
+        }
+        const c = [0, 0, 0];
+        liste.forEach(function (t) { c[t[1]] += t[0]; });
+        const groupes = [2, 1, 0].filter(function (d) { return liste.some(function (t) { return t[1] === d; }); })
+          .map(function (d) {
+            const tt = liste.filter(function (t) { return t[1] === d; });
+            return tt.length > 1 ? "(" + termes(tt) + ")" : termes(tt);
+          });
+        const unUn = liste.some(function (t) { return Math.abs(t[0]) === 1 && t[1] > 0; });
+        return {
+          enonce: "Réduire : " + termes(liste) + ".",
+          type: "expression", forme: "reduite",
+          reponseFonction: fonctionPoly(c), reponseAffichee: poly(c),
+          explication: "On regroupe les termes de même nature : " + groupes.join(" + ") + " = <strong>" + poly(c) + "</strong>.",
+          astuce: difficile ? "x² et x sont deux « familles » différentes : on ne regroupe qu'à l'intérieur d'une même famille."
+            : unUn ? "x, c'est 1x." : null,
+          erreurs: difficile ? [[fonctionPoly([c[0], c[1] + c[2], 0]), "On ne regroupe pas x² avec x : ce ne sont pas des termes de même nature."]] : []
+        };
+      }
+    },
+
+    /* ---------- 2. Développer ---------- */
+    {
+      id: "lit-developper",
+      titre: "Développer (simple et double distributivité)",
+      fiche: `
+        <p><strong>Simple distributivité</strong> : le facteur multiplie chaque terme de la parenthèse.</p>
+        <div class="formule">k(a + b) = ka + kb</div>
+        <p><strong>Double distributivité</strong> : chaque terme de la 1<sup>re</sup> parenthèse multiplie chaque terme de la 2<sup>e</sup>.</p>
+        <div class="formule">(a + b)(c + d) = ac + ad + bc + bd</div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          3(5x + 1) = 15x + 3<br>
+          −2(3x − 4) = −6x + 8<br>
+          (x − 3)(x + 2) = x² + 2x − 3x − 6 = x² − x − 6</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Fais attention aux signes à chaque produit : (−2) × (−4) = +8.<br>
+          Pour une double distributivité, il y a 4 produits, puis on réduit.</p>
+        <p class="piege"><strong>Piège</strong> : 3(5x + 1) n'est pas 15x + 1 : le 3 multiplie aussi le 1.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["neg", "double", "double"]) : choix(["simple", "simple", "x"]);
+        if (forme === "simple" || forme === "neg") {
+          const k = forme === "simple" ? entier(2, 9) : -entier(2, 9), a = entier(1, 6), b = nz(-9, 9);
+          const c = [k * b, k * a, 0];
+          return {
+            enonce: "Développer et réduire : " + (k < 0 ? "−" + (-k) : k) + "(" + affine(a, b) + ").",
+            type: "expression", forme: "developpee",
+            reponseFonction: fonctionPoly(c), reponseAffichee: poly(c),
+            explication: rel(k) + " × " + (a === 1 ? "x" : a + "x") + " + " + rel(k) + " × " + rel(b) + " = <strong>" + poly(c) + "</strong>.",
+            astuce: k < 0 || b < 0 ? "Règle des signes : " + rel(k) + " × " + rel(b) + " = " + nombre(k * b) + "." : null,
+            erreurs: [[fonctionPoly([b, k * a, 0]), "Le facteur " + nombre(k) + " multiplie tous les termes de la parenthèse, y compris " + nombre(b) + "."],
+                      [fonctionPoly([-k * b, k * a, 0]), "Attention au signe : " + rel(k) + " × " + rel(b) + " = " + nombre(k * b) + "."]]
+          };
+        }
+        if (forme === "x") {
+          const a = entier(1, 5), b = nz(-9, 9);
+          const c = [0, b, a];
+          return {
+            enonce: "Développer et réduire : x(" + affine(a, b) + ").",
+            type: "expression", forme: "developpee",
+            reponseFonction: fonctionPoly(c), reponseAffichee: poly(c),
+            explication: "x × " + (a === 1 ? "x" : a + "x") + " + x × " + rel(b) + " = <strong>" + poly(c) + "</strong>.",
+            astuce: "x × x = x².",
+            erreurs: [[fonctionPoly([b, a, 0]), "x × x = x² : il faut multiplier chaque terme par x."]]
+          };
+        }
+        const a = choix([1, 1, 2]), p = nz(-6, 6), q = nz(-6, 6);
+        // (ax + p)(x + q) = ax² + (aq + p)x + pq
+        const c = [p * q, a * q + p, a];
+        const ax = a === 1 ? "x" : a + "x";
+        return {
+          enonce: "Développer et réduire : (" + affine(a, p) + ")(" + affine(1, q) + ").",
+          type: "expression", forme: "developpee",
+          reponseFonction: fonctionPoly(c), reponseAffichee: poly(c),
+          explication: ax + " × x + " + ax + " × " + rel(q) + " + " + rel(p) + " × x + " + rel(p) + " × " + rel(q) +
+            " = " + termes([[a, 2], [a * q, 1], [p, 1], [p * q, 0]]) + " = <strong>" + poly(c) + "</strong>.",
+          astuce: "Chaque terme de la première parenthèse multiplie chaque terme de la seconde : 4 produits, puis on réduit.",
+          erreurs: [[fonctionPoly([p * q, 0, a]), "Il manque les deux produits « croisés » : " + ax + " × " + rel(q) + " et " + rel(p) + " × x."]]
+        };
+      }
+    },
+
+    /* ---------- 3. Factoriser ---------- */
+    {
+      id: "lit-factoriser",
+      titre: "Factoriser par un facteur commun",
+      fiche: `
+        <p>Factoriser, c'est transformer une somme en produit, en mettant en évidence un <strong>facteur commun</strong> :</p>
+        <div class="formule">ka + kb = k(a + b)</div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          6x + 9 = 3 × 2x + 3 × 3 = 3(2x + 3)<br>
+          x² − 5x = x × x − 5 × x = x(x − 5)<br>
+          4x² + 6x = 2x × 2x + 2x × 3 = 2x(2x + 3)</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Cherche le plus grand nombre qui divise tous les coefficients, et x s'il est dans tous les termes.<br>
+          Vérifie en redéveloppant.</p>
+        <p class="piege"><strong>Piège</strong> : on divise <strong>chaque</strong> terme par le facteur commun.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? "kx" : choix(["k", "k", "x"]);
+        let k, a, b;
+        do { k = entier(2, 7); a = entier(1, 5); b = nz(-9, 9); } while (pgcd(a, b) !== 1);
+        if (forme === "k") {
+          const c = [k * b, k * a, 0];
+          const facto = k + "(" + affine(a, b) + ")";
+          return {
+            enonce: "Factoriser : " + poly(c) + ".",
+            type: "expression", forme: "factorisee",
+            reponseFonction: fonctionPoly(c), reponseAffichee: facto,
+            explication: "Facteur commun : " + k + " (car " + poly([0, k * a, 0]) + " = " + k + " × " + (a === 1 ? "x" : a + "x") + " et " +
+              nombre(Math.abs(k * b)) + " = " + k + " × " + Math.abs(b) + "). Donc " + poly(c) + " = <strong>" + facto + "</strong>.",
+            astuce: "Vérifie en développant : " + facto + " = " + poly(c) + ".",
+            erreurs: [[fonctionPoly([k * k * b, k * a, 0]), "Il faut diviser chaque terme par " + k + ", y compris " + nombre(k * b) + "."]]
+          };
+        }
+        if (forme === "x") {
+          const c = [0, b, a];
+          const facto = "x(" + affine(a, b) + ")";
+          return {
+            enonce: "Factoriser : " + poly(c) + ".",
+            type: "expression", forme: "factorisee",
+            reponseFonction: fonctionPoly(c), reponseAffichee: facto,
+            explication: "Facteur commun : x (car " + poly([0, 0, a]) + " = " + (a === 1 ? "" : a) + "x × x et " + poly([0, b, 0]).replace(/^−/, "−") +
+              " = " + nombre(b) + " × x). Donc " + poly(c) + " = <strong>" + facto + "</strong>.",
+            astuce: "Vérifie en développant : " + facto + " = " + poly(c) + ".",
+            erreurs: []
+          };
+        }
+        const c = [0, k * b, k * a];
+        const facto = k + "x(" + affine(a, b) + ")";
+        return {
+          enonce: "Factoriser le plus possible : " + poly(c) + ".",
+          type: "expression", forme: "factorisee",
+          reponseFonction: fonctionPoly(c), reponseAffichee: facto,
+          explication: "Facteur commun : " + k + "x (le nombre " + k + " et la lettre x sont dans les deux termes). Donc " + poly(c) +
+            " = <strong>" + facto + "</strong>.",
+          astuce: "Vérifie en développant : " + facto + " = " + poly(c) + ".",
+          erreurs: []
+        };
+      }
+    },
+
+    /* ---------- 4. Équations du premier degré ---------- */
+    {
+      id: "lit-equations",
+      titre: "Résoudre une équation du premier degré",
+      fiche: `
+        <p>On isole x en faisant la même opération des deux côtés du signe = :</p>
+        <p class="exemple"><strong>Exemples</strong><br>
+          3x − 4 = 11 → 3x = 11 + 4 = 15 → x = 15 ÷ 3 = 5<br>
+          3x − 4 = x + 6 → 3x − x = 6 + 4 → 2x = 10 → x = 5<br>
+          144/x = 9 → 9x = 144 → x = 144 ÷ 9 = 16</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Un terme qui change de côté change de signe : −4 devient +4.<br>
+          On termine en divisant par le nombre devant x.<br>
+          Vérifie en remplaçant x par ta solution.</p>
+        <p class="piege"><strong>Piège</strong> : 3x = 15 donne x = 15 ÷ 3, pas 15 × 3 ni 15 − 3.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["deux-cotes", "quotient", "fraction"]) : choix(["simple", "simple", "ax"]);
+        if (forme === "ax") {
+          const a = entier(2, 9), s = nz(-9, 9), c = a * s;
+          return {
+            enonce: "Résoudre : " + a + "x = " + nombre(c) + ".",
+            type: "fraction", reponse: s, reponseAffichee: nombre(s), consigne: "Donne la valeur de x.",
+            explication: "On divise par " + a + " : x = " + nombre(c) + " ÷ " + a + " = <strong>" + nombre(s) + "</strong>.",
+            astuce: "Vérifie : " + a + " × " + rel(s) + " = " + nombre(c) + ".",
+            erreurs: [[c - a, "On divise par " + a + ", on ne soustrait pas."], [c * a, "On divise par " + a + ", on ne multiplie pas."]]
+          };
+        }
+        if (forme === "simple" || forme === "fraction") {
+          const a = entier(2, 9), b = nz(-15, 15);
+          let s, c;
+          if (forme === "simple") { s = nz(-9, 9); c = a * s + b; }
+          else { do { c = entier(-20, 20); } while ((c - b) % a === 0); s = (c - b) / a; }
+          const affS = fracTexte(c - b, a);
+          return {
+            enonce: "Résoudre : " + affine(a, b) + " = " + nombre(c) + ".",
+            type: "fraction", reponse: s, reponseAffichee: affS, consigne: "Donne la valeur de x (entier ou fraction irréductible).",
+            explication: "On " + (b > 0 ? "soustrait " + b : "ajoute " + (-b)) + " des deux côtés : " + a + "x = " + nombre(c - b) +
+              ". Puis on divise par " + a + " : x = " + nombre(c - b) + " ÷ " + a + " = <strong>" + fracHTML(c - b, a) + "</strong>.",
+            astuce: forme === "simple" ? "Vérifie : " + a + " × " + rel(s) + (b > 0 ? " + " + b : " − " + (-b)) + " = " + nombre(c) + "." : null,
+            erreurs: [[arrondi((c + b) / a), "Quand " + (b > 0 ? "+" + b : nombre(b)) + " change de côté, il change de signe."],
+                      [arrondi((c - b) * a), "On divise par " + a + ", on ne multiplie pas."],
+                      [c - b, "Il reste à diviser par " + a + "."]]
+          };
+        }
+        if (forme === "deux-cotes") {
+          let a, c2;
+          do { a = entier(2, 9); c2 = entier(1, 8); } while (a === c2);
+          const s = nz(-8, 8), b = nz(-12, 12), d = (a - c2) * s + b;
+          return {
+            enonce: "Résoudre : " + affine(a, b) + " = " + affine(c2, d) + ".",
+            type: "fraction", reponse: s, reponseAffichee: nombre(s), consigne: "Donne la valeur de x (entier ou fraction irréductible).",
+            explication: "On regroupe les x à gauche et les nombres à droite : " + a + "x − " + (c2 === 1 ? "x" : c2 + "x") + " = " + nombre(d) + " − " + rel(b) +
+              ", soit " + (a - c2) + "x = " + nombre(d - b) + ". Donc x = " + nombre(d - b) + " ÷ " + rel(a - c2) + " = <strong>" + nombre(s) + "</strong>.",
+            astuce: "Vérifie : à gauche " + a + " × " + rel(s) + (b > 0 ? " + " + b : " − " + (-b)) + " = " + nombre(a * s + b) +
+              ", à droite " + c2 + " × " + rel(s) + (d >= 0 ? " + " + d : " − " + (-d)) + " = " + nombre(c2 * s + d) + ".",
+            erreurs: [[arrondi((d - b) / (a + c2)), "Quand " + (c2 === 1 ? "x" : c2 + "x") + " passe à gauche, il change de signe : " + a + "x − " + (c2 === 1 ? "x" : c2 + "x") + "."],
+                      [arrondi((d + b) / (a - c2)), "Quand " + nombre(b) + " passe à droite, il change de signe."]]
+          };
+        }
+        const b = entier(2, 9), s = entier(2, 12) * choix([1, 1, -1]), a = b * s;
+        return {
+          enonce: "Résoudre : " + F(nombre(a), "x") + " = " + b + ".",
+          type: "fraction", reponse: s, reponseAffichee: nombre(s), consigne: "Donne la valeur de x.",
+          explication: "On multiplie les deux côtés par x : " + b + "x = " + nombre(a) + ". Donc x = " + nombre(a) + " ÷ " + b + " = <strong>" + nombre(s) + "</strong>.",
+          astuce: "Vérifie : " + nombre(a) + " ÷ " + rel(s) + " = " + b + ".",
+          erreurs: [[a * b, "Si " + nombre(a) + " ÷ x = " + b + ", alors x = " + nombre(a) + " ÷ " + b + "."], [arrondi(b / a), "C'est " + nombre(a) + " ÷ " + b + ", pas " + b + " ÷ " + nombre(a) + "."]]
+        };
+      }
+    },
+
+    /* ---------- 5. Exprimer une variable en fonction d'une autre ---------- */
+    {
+      id: "lit-exprimer",
+      titre: "Exprimer une variable en fonction d'une autre",
+      fiche: `
+        <p>Exprimer une lettre en fonction des autres, c'est l'<strong>isoler</strong>, comme dans une équation : on fait la même opération des deux côtés.</p>
+        <p class="exemple"><strong>Exemples</strong><br>
+          3x + y = 12 → y = 12 − 3x (on soustrait 3x des deux côtés)<br>
+          P = 1,2 × H → H = P ÷ 1,2 (on divise par 1,2)<br>
+          C = P(1 + t) → P = C ÷ (1 + t)<br>
+          B = R − C → C = R − B</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Vérifie avec une valeur simple : si x = 1 dans 3x + y = 12, alors y = 9, et 12 − 3 × 1 = 9 ✔.</p>
+        <p class="piege"><strong>Piège</strong> : un terme qui change de côté change de signe ; un facteur qui change de côté devient un diviseur.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["x+ay", "ttc", "recette", "benefice", "taux", "perimetre"]) : choix(["ax+y", "y-ax", "y+c"]);
+        const sans = function (v) { return "Écris seulement l'expression de " + v + " (sans « " + v + " = »)."; };
+        if (forme === "ax+y" || forme === "y-ax" || forme === "y+c") {
+          const a = entier(2, 6), c = entier(1, 20);
+          let enonce, f, aff, expl, err, verif;
+          if (forme === "ax+y") {
+            enonce = a + "x + y = " + c; f = function (e) { return c - a * e.x; }; aff = c + " − " + a + "x";
+            expl = "On soustrait " + a + "x des deux côtés : y = <strong>" + aff + "</strong>.";
+            err = [[function (e) { return c + a * e.x; }, "Quand " + a + "x change de côté, il change de signe : y = " + aff + "."]];
+            verif = function (y) { return a + " × 1 + " + nombre(y) + " = " + c; };
+          } else if (forme === "y-ax") {
+            enonce = "y − " + a + "x = " + c; f = function (e) { return a * e.x + c; }; aff = a + "x + " + c;
+            expl = "On ajoute " + a + "x des deux côtés : y = <strong>" + aff + "</strong>.";
+            err = [[function (e) { return c - a * e.x; }, "Quand −" + a + "x change de côté, il devient +" + a + "x."]];
+            verif = function (y) { return nombre(y) + " − " + a + " × 1 = " + c; };
+          } else {
+            enonce = "y + " + c + " = " + a + "x"; f = function (e) { return a * e.x - c; }; aff = a + "x − " + c;
+            expl = "On soustrait " + c + " des deux côtés : y = <strong>" + aff + "</strong>.";
+            err = [[function (e) { return a * e.x + c; }, "Quand +" + c + " change de côté, il devient −" + c + "."]];
+            verif = function (y) { return nombre(y) + " + " + c + " = " + a + " × 1"; };
+          }
+          const y1 = f({ x: 1 });
+          return {
+            enonce: "On a " + enonce + ". Exprimer y en fonction de x.",
+            type: "expression", lettres: ["x"], consigne: sans("y"),
+            reponseFonction: f, reponseAffichee: aff,
+            explication: expl,
+            astuce: "Vérifie avec x = 1 : ton expression donne y = " + nombre(y1) + ", et on a bien " + verif(y1) + ".",
+            erreurs: err
+          };
+        }
+        if (forme === "x+ay") {
+          const a = entier(2, 5), c = entier(2, 20);
+          return {
+            enonce: "On a x + " + a + "y = " + c + ". Exprimer y en fonction de x.",
+            type: "expression", lettres: ["x"], consigne: sans("y"),
+            reponseFonction: function (e) { return (c - e.x) / a; }, reponseAffichee: "(" + c + " − x)/" + a,
+            explication: "On soustrait x des deux côtés : " + a + "y = " + c + " − x. Puis on divise par " + a + " : y = <strong>" + F(c + " − x", a) + "</strong>.",
+            astuce: "Une écriture équivalente est acceptée, par exemple " + nombre(c / a) + " − x/" + a + ".",
+            erreurs: [[function (e) { return c - e.x; }, "Il reste à diviser par " + a + "."], [function (e) { return (c + e.x) / a; }, "Quand x change de côté, il change de signe."]]
+          };
+        }
+        const FORMULES = {
+          ttc: { texte: "Le prix TTC P d'un article est donné par P = 1,2 × H, où H est le prix hors taxes. Exprimer H en fonction de P.",
+                 cible: "H", lettres: ["P"], f: function (e) { return e.P / 1.2; }, aff: "P/1,2",
+                 expl: "On divise les deux côtés par 1,2 : H = <strong>" + F("P", "1,2") + "</strong>.",
+                 err: [[function (e) { return 1.2 * e.P; }, "1,2 multiplie H : pour isoler H, on divise par 1,2."], [function (e) { return e.P - 1.2; }, "1,2 multiplie H : on divise par 1,2, on ne le soustrait pas."]] },
+          recette: { texte: "La recette R d'une vente est donnée par R = p × q, où p est le prix unitaire et q la quantité vendue. Exprimer q en fonction de R et p.",
+                 cible: "q", lettres: ["R", "p"], f: function (e) { return e.R / e.p; }, aff: "R/p",
+                 expl: "On divise les deux côtés par p : q = <strong>" + F("R", "p") + "</strong>.",
+                 err: [[function (e) { return e.R * e.p; }, "p multiplie q : pour isoler q, on divise par p."], [function (e) { return e.p / e.R; }, "C'est R divisé par p (et pas l'inverse)."]] },
+          benefice: { texte: "Le bénéfice B d'une entreprise est donné par B = R − C, où R est la recette et C le coût. Exprimer C en fonction de R et B.",
+                 cible: "C", lettres: ["R", "B"], f: function (e) { return e.R - e.B; }, aff: "R − B",
+                 expl: "On ajoute C et on soustrait B des deux côtés : C = <strong>R − B</strong>.",
+                 err: [[function (e) { return e.B - e.R; }, "Attention au signe : C = R − B."], [function (e) { return e.R + e.B; }, "Attention : B passe de l'autre côté avec un signe −."]] },
+          taux: { texte: "Un capital P placé au taux t pendant un an devient C = P(1 + t). Exprimer P en fonction de C et t.",
+                 cible: "P", lettres: ["C", "t"], f: function (e) { return e.C / (1 + e.t); }, aff: "C/(1 + t)",
+                 expl: "P est multiplié par (1 + t) : on divise les deux côtés par (1 + t). P = <strong>" + F("C", "1 + t") + "</strong>.",
+                 err: [[function (e) { return e.C * (1 + e.t); }, "On divise par (1 + t), on ne multiplie pas."], [function (e) { return e.C / 1 + e.t; }, "Il faut des parenthèses : C/(1 + t)."], [function (e) { return e.C - 1 - e.t; }, "(1 + t) multiplie P : on divise par (1 + t)."]] },
+          perimetre: { texte: "Le périmètre d'un rectangle de côtés a et b est P = 2a + 2b. Exprimer a en fonction de P et b.",
+                 cible: "a", lettres: ["P", "b"], f: function (e) { return (e.P - 2 * e.b) / 2; }, aff: "(P − 2b)/2",
+                 expl: "On soustrait 2b : 2a = P − 2b. Puis on divise par 2 : a = <strong>" + F("P − 2b", 2) + "</strong>, ou encore P/2 − b.",
+                 err: [[function (e) { return e.P - 2 * e.b; }, "Il reste à diviser par 2."], [function (e) { return e.P / 2 - 2 * e.b; }, "Il faut diviser tout P − 2b par 2 : a = P/2 − b."]] }
+        };
+        const fo = FORMULES[forme];
+        return {
+          enonce: fo.texte,
+          type: "expression", lettres: fo.lettres, consigne: sans(fo.cible) + " Utilise les touches de lettres au-dessus du clavier.",
+          reponseFonction: fo.f, reponseAffichee: fo.aff,
+          explication: fo.expl,
+          astuce: null,
+          erreurs: fo.err
+        };
+      }
+    },
+
+    /* ---------- 6. Équation produit nul et x² = a ---------- */
+    {
+      id: "lit-produit-nul",
+      titre: "Équation produit nul et x² = a",
+      fiche: `
+        <p><strong>Équation produit nul</strong> : un produit est nul si et seulement si l'un de ses facteurs est nul.</p>
+        <div class="formule">A × B = 0 ⟺ A = 0 ou B = 0</div>
+        <p class="exemple"><strong>Exemples</strong><br>
+          (x − 2)(x + 5) = 0 → x − 2 = 0 ou x + 5 = 0 → x = 2 ou x = −5<br>
+          x(x − 4) = 0 → x = 0 ou x = 4</p>
+        <p><strong>Équation x² = a</strong> (avec a &gt; 0) : deux solutions, √a et −√a.</p>
+        <p class="exemple">x² = 16 → x = 4 ou x = −4 (car 4² = 16 et (−4)² = 16)</p>
+        <p class="calcul"><strong>Calculer de tête</strong><br>
+          Pour x − 2 = 0, cherche le nombre qui annule : 2. Pour x + 5 = 0 : −5.<br>
+          Carrés à connaître : 4, 9, 16, 25, 36, 49, 64, 81, 100.</p>
+        <p class="piege"><strong>Pièges</strong> : x − 2 = 0 donne x = 2 (et pas −2). Pour x² = 16, il ne faut pas oublier la solution négative.</p>`,
+      generer() {
+        const difficile = Math.random() < PART_DIFFICILE;
+        const forme = difficile ? choix(["ax+b", "x2-a"]) : choix(["produit", "produit", "x", "x2"]);
+        const sol = function (l) { return l.map(function (v) { return Number.isInteger(v) ? nombre(v) : v; }).join(" ; "); };
+        if (forme === "produit") {
+          let a, b;
+          do { a = nz(-9, 9); b = nz(-9, 9); } while (a === b);
+          return {
+            enonce: "Résoudre : (" + affine(1, -a) + ")(" + affine(1, -b) + ") = 0.",
+            type: "solutions", reponse: [a, b], reponseAffichee: sol([a, b]),
+            explication: "Un produit est nul si l'un de ses facteurs est nul : " + affine(1, -a) + " = 0 ou " + affine(1, -b) +
+              " = 0, donc x = " + nombre(a) + " ou x = " + nombre(b) + ". Réponse : <strong>" + sol([a, b]) + "</strong>.",
+            astuce: "Pour " + affine(1, -a) + " = 0, on cherche le nombre qui annule : " + nombre(a) + ".",
+            erreurs: [[[-a, -b], "Attention aux signes : " + affine(1, -a) + " = 0 donne x = " + nombre(a) + "."]]
+          };
+        }
+        if (forme === "x") {
+          const a = nz(-9, 9);
+          return {
+            enonce: "Résoudre : x(" + affine(1, -a) + ") = 0.",
+            type: "solutions", reponse: [0, a], reponseAffichee: sol([0, a]),
+            explication: "x = 0 ou " + affine(1, -a) + " = 0, donc x = 0 ou x = " + nombre(a) + ". Réponse : <strong>" + sol([0, a]) + "</strong>.",
+            astuce: "Le premier facteur est x lui-même : x = 0 est une solution.",
+            erreurs: [[[0, -a], "Attention au signe : " + affine(1, -a) + " = 0 donne x = " + nombre(a) + "."], [[a], "x = 0 est aussi une solution (le facteur x)."]]
+          };
+        }
+        if (forme === "x2" || forme === "x2-a") {
+          const k = entier(2, 10), a = k * k;
+          return {
+            enonce: forme === "x2" ? "Résoudre : x² = " + a + "." : "Résoudre : x² − " + a + " = 0.",
+            type: "solutions", reponse: [k, -k], reponseAffichee: sol([k, -k]),
+            explication: (forme === "x2" ? "" : "x² − " + a + " = 0 ⟺ x² = " + a + ". ") + "x = " + k + " ou x = −" + k + ", car " + k + "² = " + a +
+              " et (−" + k + ")² = " + a + ". Réponse : <strong>" + sol([k, -k]) + "</strong>.",
+            astuce: "On cherche les nombres dont le carré vaut " + a + " : il y en a deux, opposés.",
+            erreurs: [[[k], "N'oublie pas la solution négative : (−" + k + ")² = " + a + " aussi."], [[a / 2], "x² = x × x, pas 2 × x."]]
+          };
+        }
+        // (ax + b)(x + c) = 0 avec a = 2 ou 3
+        const a = choix([2, 3]), b = nz(-9, 9), c = nz(-9, 9);
+        const s1n = -b, s2 = -c;
+        const s1 = fracTexte(s1n, a);
+        return {
+          enonce: "Résoudre : (" + affine(a, b) + ")(" + affine(1, c) + ") = 0.",
+          type: "solutions", reponse: [s1n / a, s2], reponseAffichee: s1 + " ; " + nombre(s2),
+          explication: affine(a, b) + " = 0 ou " + affine(1, c) + " = 0. Donc " + a + "x = " + nombre(-b) + ", soit x = " + fracHTML(s1n, a) +
+            ", ou x = " + nombre(s2) + ". Réponse : <strong>" + s1 + " ; " + nombre(s2) + "</strong>.",
+          astuce: "Pour " + affine(a, b) + " = 0 : on résout comme une équation du premier degré (on divise par " + a + " à la fin).",
+          erreurs: [[[-b, s2], "Pour " + affine(a, b) + " = 0, il faut encore diviser par " + a + "."], [[b / a, c], "Attention aux signes."]]
+        };
+      }
+    }
+  ];
+
+  /* ============================================================
      LISTE DES THÈMES
      Pour activer un thème : visible: true (et serieBac: true
      pour l'inclure dans la série bac), puis publier une version.
      ============================================================ */
 
   return [
-    { id: "proportions", titre: "Proportions et pourcentages", visible: false, serieBac: false, automatismes: [] },
+    { id: "proportions", titre: "Proportions et pourcentages", visible: true, serieBac: true, automatismes: proportions },
     { id: "evolutions", titre: "Taux d'évolution", visible: true, serieBac: true, automatismes: evolutions },
-    { id: "calcul-numerique", titre: "Calcul numérique", visible: false, serieBac: false, automatismes: [] },
-    { id: "calcul-litteral", titre: "Calcul littéral", visible: false, serieBac: false, automatismes: [] },
+    { id: "calcul-numerique", titre: "Calcul numérique", visible: true, serieBac: true, automatismes: calculNumerique },
+    { id: "calcul-litteral", titre: "Calcul littéral", visible: true, serieBac: true, automatismes: calculLitteral },
     { id: "fonctions", titre: "Fonctions : généralités", visible: false, serieBac: false, automatismes: [] },
     { id: "fonctions-affines", titre: "Fonctions affines et droites", visible: false, serieBac: false, automatismes: [] },
     { id: "suites-generalites", titre: "Généralités sur les suites", visible: false, serieBac: false, automatismes: [] },

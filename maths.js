@@ -54,6 +54,7 @@ const M = (function () {
   // 1234.5 -> "1 234,5" ; -0.15 -> "−0,15"
   function nombre(x) {
     x = arrondi(x, 6);
+    if (x === 0) x = 0;   // évite « −0 »
     const neg = x < 0;
     const s = Math.abs(x).toString();
     const morceaux = s.split(".");
@@ -77,21 +78,26 @@ const M = (function () {
   }
 
   /* ---------- Lecture d'une expression ----------
-     Accepte : nombres (virgule ou point), x, + − × ÷ * /, ( ), ²,
-     % (= ÷100), ^, multiplication implicite (2x, 3(x+1)).
-     Renvoie une fonction f(x), ou lève une erreur si la saisie
-     est mal écrite. */
+     Accepte : nombres (virgule ou point), lettres autorisées,
+     + − × ÷ * /, ( ), ², % (= ÷100), ^, multiplication implicite
+     (2x, 3(x+1), Ct). Renvoie une fonction f(env) où env donne la
+     valeur de chaque lettre, ou lève une erreur si la saisie est
+     mal écrite. */
 
-  function tokeniser(s) {
-    s = s.replace(/\s+/g, "")
-         .replace(/[×·]/g, "*")
-         .replace(/÷/g, "/")
-         .replace(/[−–]/g, "-")
-         .replace(/,/g, ".");
+  function normaliser(s) {
+    return String(s).replace(/\s+/g, "")
+      .replace(/[×·]/g, "*")
+      .replace(/÷/g, "/")
+      .replace(/[−–]/g, "-")
+      .replace(/,/g, ".");
+  }
+
+  function tokeniser(s, lettres) {
+    s = normaliser(s);
     const t = [];
     let i = 0;
     while (i < s.length) {
-      const c = s[i];
+      let c = s[i];
       if (/[0-9.]/.test(c)) {
         let j = i;
         while (j < s.length && /[0-9.]/.test(s[j])) j++;
@@ -101,15 +107,21 @@ const M = (function () {
         i = j;
         continue;
       }
-      if (c === "x" || c === "X") { t.push({ k: "x" }); i++; continue; }
+      if (/[A-Za-z]/.test(c)) {
+        if (c === "X" && lettres.indexOf("X") < 0) c = "x";
+        if (lettres.indexOf(c) < 0) throw new Error("lettre");
+        t.push({ k: "v", nom: c });
+        i++;
+        continue;
+      }
       if ("+-*/()^%²".indexOf(c) >= 0) { t.push({ k: c }); i++; continue; }
       throw new Error("caractère");
     }
     return t;
   }
 
-  function analyser(saisie) {
-    const t = tokeniser(saisie);
+  function analyser(saisie, lettres) {
+    const t = tokeniser(saisie, lettres || ["x"]);
     if (t.length === 0) throw new Error("vide");
     let p = 0;
     const voir = function () { return t[p] ? t[p].k : null; };
@@ -118,8 +130,8 @@ const M = (function () {
       let g = terme();
       while (voir() === "+" || voir() === "-") {
         const op = t[p++].k, a = g, d = terme();
-        g = op === "+" ? function (x) { return a(x) + d(x); }
-                       : function (x) { return a(x) - d(x); };
+        g = op === "+" ? function (e) { return a(e) + d(e); }
+                       : function (e) { return a(e) - d(e); };
       }
       return g;
     }
@@ -130,17 +142,17 @@ const M = (function () {
         if (k === "*" || k === "/") {
           p++;
           const a = g, d = unaire();
-          g = k === "*" ? function (x) { return a(x) * d(x); }
-                        : function (x) { return a(x) / d(x); };
-        } else if (k === "n" || k === "x" || k === "(") {   // multiplication implicite
+          g = k === "*" ? function (e) { return a(e) * d(e); }
+                        : function (e) { return a(e) / d(e); };
+        } else if (k === "n" || k === "v" || k === "(") {   // multiplication implicite
           const a = g, d = puissance();
-          g = function (x) { return a(x) * d(x); };
+          g = function (e) { return a(e) * d(e); };
         } else break;
       }
       return g;
     }
     function unaire() {
-      if (voir() === "-") { p++; const a = unaire(); return function (x) { return -a(x); }; }
+      if (voir() === "-") { p++; const a = unaire(); return function (e) { return -a(e); }; }
       if (voir() === "+") { p++; return unaire(); }
       return puissance();
     }
@@ -148,16 +160,16 @@ const M = (function () {
       const b = postfixe();
       if (voir() === "^") {
         p++;
-        const e = unaire();
-        return function (x) { return Math.pow(b(x), e(x)); };
+        const ex = unaire();
+        return function (e) { return Math.pow(b(e), ex(e)); };
       }
       return b;
     }
     function postfixe() {
       let a = primaire();
       for (;;) {
-        if (voir() === "%") { p++; const b = a; a = function (x) { return b(x) / 100; }; }
-        else if (voir() === "²") { p++; const b = a; a = function (x) { return b(x) * b(x); }; }
+        if (voir() === "%") { p++; const b = a; a = function (e) { return b(e) / 100; }; }
+        else if (voir() === "²") { p++; const b = a; a = function (e) { return b(e) * b(e); }; }
         else break;
       }
       return a;
@@ -166,7 +178,7 @@ const M = (function () {
       const tok = t[p++];
       if (!tok) throw new Error("incomplet");
       if (tok.k === "n") { const v = tok.v; return function () { return v; }; }
-      if (tok.k === "x") return function (x) { return x; };
+      if (tok.k === "v") { const nom = tok.nom; return function (e) { return e[nom]; }; }
       if (tok.k === "(") {
         const e = expr();
         if (voir() !== ")") throw new Error("parenthèse");
@@ -181,48 +193,203 @@ const M = (function () {
     return f;
   }
 
+  /* ---------- Comparaison de deux expressions ---------- */
+
+  const VALEURS_TEST = [-2.7, -1.3, 0.6, 1.7, 3.1, 4.6, 2.3];
+
+  function environnements(lettres) {
+    const envs = [];
+    for (let i = 0; i < 6; i++) {
+      const env = {};
+      lettres.forEach(function (l, j) { env[l] = VALEURS_TEST[(i + 2 * j) % VALEURS_TEST.length]; });
+      envs.push(env);
+    }
+    return envs;
+  }
+
+  function memeFonction(f, g, lettres) {
+    let compares = 0;
+    for (const env of environnements(lettres || ["x"])) {
+      const a = f(env), b = g(env);
+      if (!isFinite(a) || !isFinite(b)) continue;
+      if (Math.abs(a - b) > 1e-7 * Math.max(1, Math.abs(b))) return false;
+      compares++;
+    }
+    return compares >= 3;
+  }
+
+  // Coefficients [c0, c1, c2] d'une fonction de x de degré ≤ 2
+  function coefficients(f) {
+    const c0 = f({ x: 0 }), u = f({ x: 1 }), v = f({ x: -1 });
+    return [arrondi(c0), arrondi((u - v) / 2), arrondi((u + v) / 2 - c0)];
+  }
+
+  /* ---------- Contrôle de la forme d'une expression ---------- */
+
+  function decouperTermes(s) {
+    // Découpe au niveau 0 sur + et − (pas de parenthèses attendues)
+    const termes = [];
+    let courant = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if ((c === "+" || c === "-") && i > 0) { termes.push(courant); courant = ""; }
+      else if (c === "+" || c === "-") { /* signe initial */ }
+      else courant += c;
+    }
+    termes.push(courant);
+    return termes;
+  }
+
+  function controleForme(s, forme) {
+    s = normaliser(s);
+    if (forme === "reduite" || forme === "developpee") {
+      const msg = forme === "reduite"
+        ? "C'est égal, mais pas encore réduit : regroupe les termes de même nature."
+        : "C'est égal, mais pas encore développé et réduit.";
+      if (/[()\/%]/.test(s)) return msg;
+      const degres = {};
+      for (const terme of decouperTermes(s)) {
+        const m = /^(\d+(?:\.\d+)?)?\*?(x(?:²|\^2)?)?$/.exec(terme);
+        if (!m || (!m[1] && !m[2])) return msg;
+        const d = !m[2] ? 0 : m[2] === "x" ? 1 : 2;
+        if (degres[d]) return msg;
+        degres[d] = true;
+      }
+      return null;
+    }
+    if (forme === "factorisee") {
+      const pasProduit = "C'est égal, mais ce n'est pas une forme factorisée : écris l'expression comme un produit.";
+      if (s.indexOf("(") < 0) return pasProduit;
+      let prof = 0, debut = -1;
+      const groupes = [];
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (c === "(") { if (prof === 0) debut = i + 1; prof++; }
+        else if (c === ")") { prof--; if (prof === 0) groupes.push(s.slice(debut, i)); }
+        else if ((c === "+" || c === "-") && prof === 0 && i > 0) return pasProduit;
+      }
+      const incomplet = "C'est juste, mais on peut encore factoriser : cherche le plus grand facteur commun.";
+      for (const g of groupes) {
+        let c;
+        try { c = coefficients(analyser(g, ["x"])); } catch (e) { continue; }
+        if (c[1] === 0 && c[2] === 0) continue;                 // facteur constant
+        const entiers = c.every(function (v) { return Number.isInteger(v); });
+        if (entiers) {
+          const g2 = c.reduce(function (acc, v) { return pgcd(acc, v); }, 0);
+          if (g2 > 1) return incomplet;
+        }
+        if (c[0] === 0 && !(c[1] === 1 && c[2] === 0) && (c[1] !== 0 || c[2] !== 0)) return incomplet;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  /* ---------- Nombres « simples » (sans opération) ---------- */
+
+  const RE_DECIMAL = /^[+-]?\d+(\.\d+)?$/;
+  const RE_FRACTION = /^([+-]?)(\d+)\/(\d+)$/;
+
+  function lireNombreSimple(s, fractionPermise) {
+    if (RE_DECIMAL.test(s)) return parseFloat(s);
+    const m = RE_FRACTION.exec(s);
+    if (m && fractionPermise && Number(m[3]) !== 0) return (m[1] === "-" ? -1 : 1) * Number(m[2]) / Number(m[3]);
+    return null;
+  }
+
+  function memeListe(a, b) {
+    if (a.length !== b.length) return false;
+    const x = a.slice().sort(function (u, v) { return u - v; });
+    const y = b.slice().sort(function (u, v) { return u - v; });
+    return x.every(function (v, i) { return proche(v, y[i]); });
+  }
+
   /* ---------- Vérification d'une réponse ----------
      q.type :
-       "nombre"       réponse numérique (0,5 = 1/2 = 50 %)
-       "pourcentage"  réponse en % (25, 25 %, +25 % équivalents)
-       "expression"   expression en x, comparée en plusieurs points
-     Renvoie { valide: false, message } si la saisie est illisible,
-     sinon { valide: true, ok, valeur }. */
+       "nombre"       un nombre, décimal ou fraction (q.forme = "decimal" : décimal seulement)
+       "pourcentage"  un nombre en %, le signe % final est facultatif
+       "fraction"     un entier ou une fraction irréductible
+       "expression"   une expression avec les lettres q.lettres (par défaut x),
+                      q.forme facultative : "reduite", "developpee", "factorisee"
+       "solutions"    une liste de nombres séparés par « ; »
+     Renvoie { valide: false, message } si la saisie ne peut pas être
+     évaluée (elle n'est alors pas comptée), sinon { valide: true, ok, … }. */
+
+  const SANS_CALCUL = "Donne directement le résultat, sans calcul.";
 
   function verifier(saisie, q) {
     const brut = (saisie || "").trim();
     if (!brut) return { valide: false, message: "Tape d'abord ta réponse." };
+    const s = normaliser(brut);
+    const lettres = q.lettres || ["x"];
 
-    let texte = brut;
-    if (q.type === "pourcentage") {
-      texte = texte.replace(/%\s*$/, "");          // un % final est permis
-      if (texte.indexOf("%") >= 0) {
-        return { valide: false, message: "Écris seulement le nombre, suivi éventuellement de %." };
+    if (q.type === "solutions") {
+      const parties = s.split(";").filter(function (x) { return x !== ""; });
+      const valeurs = parties.map(function (x) { return lireNombreSimple(x, true); });
+      if (!parties.length || valeurs.some(function (v) { return v === null; })) {
+        return { valide: false, message: "Écris chaque solution (un nombre ou une fraction), séparées par « ; »." };
       }
-    }
-
-    let f;
-    try { f = analyser(texte); }
-    catch (e) {
-      return { valide: false, message: "Ta réponse est incomplète ou mal écrite. Vérifie-la." };
+      return { valide: true, ok: memeListe(valeurs, q.reponse), valeurs: valeurs };
     }
 
     if (q.type === "expression") {
-      const points = [-2.7, -1, 0, 0.5, 1.3, 3];
-      let ok = true;
-      for (const x of points) {
-        const a = f(x), b = q.reponseFonction(x);
-        if (!isFinite(a)) return { valide: false, message: "Ta réponse ne peut pas être calculée. Vérifie-la." };
-        if (!proche(a, b)) { ok = false; break; }
+      let f;
+      try { f = analyser(s, lettres); }
+      catch (e) {
+        if (e.message === "lettre") {
+          return { valide: false, message: "Utilise seulement " + (lettres.length > 1 ? "les lettres " : "la lettre ") + lettres.join(", ") + "." };
+        }
+        return { valide: false, message: "Ta réponse est incomplète ou mal écrite. Vérifie-la." };
       }
-      return { valide: true, ok: ok, valeur: null };
+      const ok = memeFonction(f, q.reponseFonction, lettres);
+      if (ok && q.forme) {
+        const pb = controleForme(s, q.forme);
+        if (pb) return { valide: false, message: pb };
+      }
+      return { valide: true, ok: ok, fonction: f };
     }
 
-    if (/x/i.test(texte)) {
-      return { valide: false, message: "La réponse attendue est un nombre, sans x." };
+    if (/[a-zA-Z]/.test(s)) {
+      return { valide: false, message: "La réponse attendue est un nombre, sans lettre." };
     }
-    const v = f(0);
-    if (!isFinite(v)) return { valide: false, message: "Ta réponse ne peut pas être calculée. Vérifie-la." };
+
+    if (q.type === "pourcentage") {
+      const t = s.replace(/%$/, "");
+      if (!RE_DECIMAL.test(t)) {
+        return { valide: false, message: t.indexOf("%") >= 0 ? "Écris seulement le nombre, suivi éventuellement de %." : SANS_CALCUL };
+      }
+      const v = parseFloat(t);
+      return { valide: true, ok: proche(v, q.reponse), valeur: v };
+    }
+
+    if (q.type === "fraction") {
+      if (RE_DECIMAL.test(s)) {
+        const v = parseFloat(s);
+        if (!Number.isInteger(v)) {
+          return { valide: false, message: "Donne le résultat sous forme de fraction (pas de nombre décimal)." };
+        }
+        return { valide: true, ok: proche(v, q.reponse), valeur: v };
+      }
+      const m = RE_FRACTION.exec(s);
+      if (!m) return { valide: false, message: SANS_CALCUL };
+      const num = Number(m[2]), den = Number(m[3]);
+      if (den === 0) return { valide: false, message: "Le dénominateur ne peut pas être 0." };
+      const v = (m[1] === "-" ? -1 : 1) * num / den;
+      const ok = proche(v, q.reponse);
+      if (ok && pgcd(num, den) > 1) {
+        return { valide: false, message: "C'est la bonne valeur, mais la fraction n'est pas irréductible : simplifie-la." };
+      }
+      return { valide: true, ok: ok, valeur: v };
+    }
+
+    // type "nombre"
+    const v = lireNombreSimple(s, q.forme !== "decimal");
+    if (v === null) {
+      if (q.forme === "decimal" && RE_FRACTION.test(s)) {
+        return { valide: false, message: "Donne le résultat sous forme décimale (avec une virgule si besoin)." };
+      }
+      return { valide: false, message: s.indexOf("%") >= 0 ? "La réponse attendue est un nombre, sans %." : SANS_CALCUL };
+    }
     return { valide: true, ok: proche(v, q.reponse), valeur: v };
   }
 
@@ -230,6 +397,7 @@ const M = (function () {
     entier: entier, choix: choix, melanger: melanger,
     arrondi: arrondi, pgcd: pgcd, proche: proche,
     nombre: nombre, pc: pc, taux: taux, cap: cap,
-    analyser: analyser, verifier: verifier
+    analyser: analyser, memeFonction: memeFonction, memeListe: memeListe,
+    coefficients: coefficients, verifier: verifier
   };
 })();
