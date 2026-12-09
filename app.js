@@ -428,6 +428,12 @@ function joli(saisie) {
   return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−");
 }
 
+function blocCorrection(q) {
+  return '<div class="explication">' + q.explication + '</div>' +
+    (q.astuce ? '<div class="astuce"><strong>🧮 Calcul sans calculatrice</strong><br>' + q.astuce + '</div>' : "") +
+    '<button class="lien" data-action="fiche" data-auto="' + q.autoId + '">📘 Revoir la méthode</button>';
+}
+
 function consigne(q) {
   if (q.type === "pourcentage") return "Réponse en %, avec le signe − si c'est une baisse.";
   return "";
@@ -476,8 +482,7 @@ function ecranSerie() {
       '<div class="rc-titre">' + (q.ok ? "✅ Bonne réponse&nbsp;!" : "❌ Pas tout à fait") + '</div>' +
       (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
       (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
-      '<div class="explication">' + q.explication + '</div>' +
-      '<button class="lien" data-action="fiche" data-auto="' + q.autoId + '">📘 Revoir la méthode</button>' +
+      blocCorrection(q) +
       '</div>' +
       '<button class="bouton" data-action="suivante">' + (derniere ? "Voir le bilan" : "Question suivante") + '</button>';
   } else {
@@ -677,8 +682,7 @@ function ecranRecap() {
         '<p>Ta réponse&nbsp;: <strong>' + (q.reponseEleve !== null ? joli(q.reponseEleve) : "<em>aucune</em>") + '</strong></p>' +
         (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
         (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
-        '<div class="explication">' + q.explication + '</div>' +
-        '<button class="lien" data-action="fiche" data-auto="' + q.autoId + '">📘 Revoir la méthode</button>' +
+        blocCorrection(q) +
         '</div>';
     }
     liste += '</div>';
