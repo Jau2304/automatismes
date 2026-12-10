@@ -205,6 +205,18 @@ input[type="text"] {
   outline: none;
 }
 input[type="text"]:focus { border-color: var(--bleu); }
+input[type="text"] + label { margin-top: 16px; }
+
+/* Choix de la classe */
+.choix-classe { display: flex; flex-direction: column; gap: 8px; }
+.classe {
+  font: inherit; text-align: left; padding: 12px 14px; border-radius: 10px;
+  border: 2px solid #c9d2de; background: #fff; color: var(--texte); cursor: pointer;
+}
+.classe.choisie { border-color: var(--bleu); background: var(--bleu-clair); font-weight: 600; }
+.classe.choisie::before { content: "✓ "; color: var(--bleu); }
+.carte.vide p { margin: 0 0 10px; }
+.carte.vide p:last-child { margin-bottom: 0; }
 
 /* Couleurs de réussite */
 .vert { color: var(--vert); }

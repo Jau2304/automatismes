@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Automatismes 1re STMG</title>
+  <title>Automatismes</title>
 
   <!-- ★ VERSION : à changer à chaque mise à jour, avec le même numéro dans version.json -->
-  <meta name="version-app" content="0.6">
+  <meta name="version-app" content="0.8">
 
   <!-- Installation sur l'écran d'accueil -->
   <link rel="manifest" href="manifest.json">
@@ -43,7 +43,8 @@
   <script>
     (function () {
       var v = document.querySelector('meta[name="version-app"]').content;
-      ["maths.js", "exercices.js", "app.js"].forEach(function (f) {
+      [
+        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/classes.js", "rendu.js", "app.js"].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + v + '"><\/script>');
       });
     })();

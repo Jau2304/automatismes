@@ -11,14 +11,14 @@ const VERSION_APP =
 // Nom de la sauvegarde dans la mémoire du téléphone. NE JAMAIS CHANGER.
 const CLE_SAUVEGARDE = "automatismes-stmg";
 // Version du FORMAT de la sauvegarde (voir migrer()).
-const FORMAT_SAUVEGARDE = 1;
+const FORMAT_SAUVEGARDE = 2;
 
-const NB_QUESTIONS_THEME = 5;
+const NB_QUESTIONS_THEME = 10;
 const NB_QUESTIONS_AUTO = 3;
 const NB_QUESTIONS_BAC = 10;
-const DUREE_BAC_MS = 20 * 60 * 1000;
-const MAX_HISTORIQUE = 500;   // réponses gardées pour les stats
-const MAX_SERIES = 200;       // séries gardées pour les stats
+const CLASSE_PAR_DEFAUT = "1stmg";   // classe des profils créés avant la v0.8
+const MAX_HISTORIQUE = 500;   // réponses gardées pour les stats (par classe)
+const MAX_SERIES = 200;       // séries gardées pour les stats (par classe)
 const NB_STATS_THEME = 20;    // réussite calculée sur les 20 dernières réponses
 
 
@@ -57,26 +57,62 @@ function effacerSauvegarde() {
 
 // Convertit une ancienne sauvegarde au format actuel et complète
 // les champs manquants (un champ nouveau = une valeur par défaut).
+// Format 2 (v0.8) : une progression séparée par classe, dans d.classes.
 function migrer(d) {
   if (!d || typeof d !== "object" || !d.profil) return null;
-  if (!Array.isArray(d.historique)) d.historique = [];
-  if (!Array.isArray(d.series)) d.series = [];
   if (typeof d.visites !== "number") d.visites = 1;
   delete d.progression;   // champ vide des versions 0.1 et 0.2
+  if (!d.profil.classe) d.profil.classe = CLASSE_PAR_DEFAUT;
+  if (!d.classes || typeof d.classes !== "object") d.classes = {};
+  // Format 1 : historique et séries à la racine = progression de 1re STMG.
+  // (Aussi le cas d'un téléphone revenu un moment sur une ancienne version :
+  //  on fusionne au lieu d'écraser.)
+  if (Array.isArray(d.historique) || Array.isArray(d.series)) {
+    const p = progressionDe(d, CLASSE_PAR_DEFAUT);
+    p.historique = fusionner(p.historique, d.historique || []).slice(-MAX_HISTORIQUE);
+    p.series = fusionner(p.series, d.series || []).slice(-MAX_SERIES);
+    delete d.historique;
+    delete d.series;
+  }
+  progressionDe(d, d.profil.classe);
   d.format = FORMAT_SAUVEGARDE;
   return d;
 }
 
-function nouvelleSauvegarde(pseudo) {
+// Réunit deux listes datées (champ t) sans doublon, dans l'ordre chronologique
+function fusionner(a, b) {
+  const vus = {}, r = [];
+  a.concat(b).forEach(function (x) {
+    const cle = JSON.stringify(x);
+    if (!vus[cle]) { vus[cle] = true; r.push(x); }
+  });
+  return r.sort(function (x, y) { return x.t - y.t; });
+}
+
+function progressionDe(d, classeId) {
+  let p = d.classes[classeId];
+  if (!p || typeof p !== "object") p = d.classes[classeId] = {};
+  if (!Array.isArray(p.historique)) p.historique = [];   // { a: automatisme, th: thème, ok: bool, t: date (ms) }
+  if (!Array.isArray(p.series)) p.series = [];           // { t, type, th, a, score, sur, duree (s) }
+  return p;
+}
+
+// Progression de la classe choisie dans le profil
+function prog() {
+  return progressionDe(donnees, donnees.profil.classe);
+}
+
+function nouvelleSauvegarde(pseudo, classeId) {
   const maintenant = new Date().toISOString();
-  return {
+  const d = {
     format: FORMAT_SAUVEGARDE,
-    profil: { pseudo: pseudo, creeLe: maintenant },
+    profil: { pseudo: pseudo, creeLe: maintenant, classe: classeId },
     visites: 1,
     derniereVisite: maintenant,
-    historique: [],   // { a: automatisme, th: thème, ok: bool, t: date (ms) }
-    series: []        // { t, type, th, a, score, sur, duree (s) }
+    classes: {}
   };
+  progressionDe(d, classeId);
+  return d;
 }
 
 function demanderStockagePersistant() {
@@ -91,19 +127,6 @@ function demanderStockagePersistant() {
    ============================================================ */
 
 const $ = function (id) { return document.getElementById(id); };
-
-function echapper(s) {
-  return String(s).replace(/[&<>"']/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-  });
-}
-
-function sansBalises(html) {
-  return html
-    .replace(/<span class="frac"><span>(.*?)<\/span><span>(.*?)<\/span><\/span>/g, "$1/$2")
-    .replace(/<sup>(.*?)<\/sup>/g, "^$1")
-    .replace(/<[^>]+>/g, "");
-}
 
 function formaterDuree(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -124,12 +147,22 @@ function estInstallee() {
          window.navigator.standalone === true;
 }
 
+function classeActuelle() {
+  const id = donnees ? donnees.profil.classe : CLASSE_PAR_DEFAUT;
+  return CLASSES.find(function (c) { return c.id === id; }) || CLASSES[0];
+}
+
+// Les thèmes de la classe choisie dans le profil
+function themes() {
+  return classeActuelle().themes;
+}
+
 function trouverTheme(id) {
-  return THEMES.find(function (t) { return t.id === id; }) || null;
+  return themes().find(function (t) { return t.id === id; }) || null;
 }
 
 function trouverAuto(id) {
-  for (const th of THEMES) {
+  for (const th of themes()) {
     for (const a of th.automatismes) if (a.id === id) return { theme: th, auto: a };
   }
   return null;
@@ -141,7 +174,7 @@ function autosActifs(th) {
 }
 
 function themesActifs() {
-  return THEMES.filter(function (t) { return t.visible && autosActifs(t).length > 0; });
+  return themes().filter(function (t) { return t.visible && autosActifs(t).length > 0; });
 }
 
 function themesBac() {
@@ -162,6 +195,7 @@ const etat = {
   serie: null,
   fiche: null,          // id de l'automatisme dont la fiche est ouverte
   recapOuverts: {},
+  classeChoisie: null,  // classe choisie à la création du profil
   message: ""
 };
 
@@ -246,7 +280,7 @@ function couleurReussite(n, pct) {
 }
 
 function statsTheme(themeId) {
-  const h = donnees.historique.filter(function (e) { return e.th === themeId; }).slice(-NB_STATS_THEME);
+  const h = prog().historique.filter(function (e) { return e.th === themeId; }).slice(-NB_STATS_THEME);
   const ok = h.filter(function (e) { return e.ok; }).length;
   return { n: h.length, ok: ok, pct: h.length ? Math.round(100 * ok / h.length) : 0 };
 }
@@ -262,14 +296,15 @@ function ecranProfil() {
       'et ouvre l\'app depuis l\'icône.</div>';
   }
   return '<div class="ecran sans-nav">' +
-    '<header class="bandeau"><h1>Automatismes <span>1re STMG</span></h1></header>' +
+    '<header class="bandeau"><h1>Automatismes</h1></header>' +
     '<main>' + alerteStockage() + conseil +
       '<section class="carte">' +
         '<h2>Bienvenue&nbsp;!</h2>' +
-        '<p>Choisis un pseudo pour créer ton profil. Ta progression sera enregistrée sur ce téléphone.</p>' +
+        '<p>Choisis un pseudo et ta classe pour créer ton profil. Ta progression sera enregistrée sur ce téléphone.</p>' +
         '<form id="form-profil" novalidate>' +
           '<label for="pseudo">Pseudo</label>' +
           '<input id="pseudo" type="text" autocomplete="nickname" autocapitalize="words" maxlength="20" placeholder="ex. Léa">' +
+          '<label>Classe</label>' + choixClasse(etat.classeChoisie) +
           '<p class="erreur">' + echapper(etat.message) + '</p>' +
           '<button type="submit" class="bouton">Créer mon profil</button>' +
         '</form>' +
@@ -277,6 +312,14 @@ function ecranProfil() {
     '</main>' +
     piedDePage() +
     '</div>';
+}
+
+// Boutons de choix de la classe (création du profil et écran Stats)
+function choixClasse(courante) {
+  return '<div class="choix-classe">' + CLASSES.map(function (c) {
+    return '<button type="button" class="classe' + (c.id === courante ? " choisie" : "") + '" data-action="choisir-classe" data-classe="' + c.id + '">' +
+      echapper(c.nom) + '</button>';
+  }).join("") + '</div>';
 }
 
 function alerteStockage() {
@@ -304,8 +347,9 @@ function ecranAccueil() {
   }
 
   const bacPossible = themesBac().length > 0;
+  const classe = classeActuelle();
   let themes = "";
-  for (const th of THEMES) {
+  for (const th of classe.themes) {
     if (th.visible && autosActifs(th).length) {
       const st = statsTheme(th.id);
       const badge = st.n
@@ -322,15 +366,19 @@ function ecranAccueil() {
   }
 
   return '<div class="ecran">' +
-    '<header class="bandeau"><h1>Automatismes <span>1re STMG</span></h1></header>' +
+    '<header class="bandeau"><h1>Automatismes <span>' + echapper(classe.court) + '</span></h1></header>' +
     '<main>' + alerteStockage() + conseil +
       '<p class="bonjour">Bonjour <strong>' + echapper(donnees.profil.pseudo) + '</strong> 👋</p>' +
-      '<button class="carte-bac" data-action="serie-bac"' + (bacPossible ? "" : " disabled") + '>' +
-        '<span class="cb-titre">🎯 Série bac</span>' +
-        '<span class="cb-sous">' + NB_QUESTIONS_BAC + ' questions mélangées · ' + (DUREE_BAC_MS / 60000) + ' min maximum</span>' +
-      '</button>' +
-      '<h2 class="section">Thèmes</h2>' +
-      '<div class="liste-themes">' + themes + '</div>' +
+      (classe.themes.length
+        ? '<button class="carte-bac" data-action="serie-bac"' + (bacPossible ? "" : " disabled") + '>' +
+            '<span class="cb-titre">🎯 ' + echapper(classe.serieMelangee) + '</span>' +
+            '<span class="cb-sous">' + NB_QUESTIONS_BAC + ' questions mélangées · chronométrée</span>' +
+          '</button>' +
+          '<h2 class="section">Thèmes</h2>' +
+          '<div class="liste-themes">' + themes + '</div>'
+        : '<div class="carte vide"><p><strong>Les thèmes de ta classe sont en préparation.</strong></p>' +
+          '<p>Ton professeur les ajoutera bientôt&nbsp;: tu verras le bandeau « Nouvelle version disponible ».</p>' +
+          '<p class="aide">Tu t\'es trompé de classe&nbsp;? Change-la dans l\'onglet <strong>Stats</strong>, rubrique Profil.</p></div>') +
       piedDePage() +
     '</main>' +
     barreNav("accueil") +
@@ -368,129 +416,6 @@ function ecranTheme() {
 
 
 /* ============================================================
-   Graphiques et tableaux (dessinés à partir de la question)
-   ============================================================ */
-
-function illustration(q) {
-  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "");
-}
-
-let numeroGraphique = 0;
-
-// g = { x: [xmin, xmax], y: [ymin, ymax], pasX, pasY,
-//       courbes: [{ noeuds: [[x, y], …], nom, couleur }], droites: [{ a, b, nom, couleur }],
-//       points: [[x, y], …] }
-function svgGraphique(g) {
-  const px = g.pasX || 1, py = g.pasY || 1;
-  const x0 = g.x[0], x1 = g.x[1], y0 = g.y[0], y1 = g.y[1];
-  const marge = 22, L = 340;
-  const ux = (L - 2 * marge) / (x1 - x0);
-  const uy = g.uy || ux * px / py;
-  const H = Math.round(2 * marge + (y1 - y0) * uy);
-  const X = function (x) { return +(marge + (x - x0) * ux).toFixed(2); };
-  const Y = function (y) { return +(H - marge - (y - y0) * uy).toFixed(2); };
-  const id = "cadre" + (++numeroGraphique);
-  let s = '<svg class="graphique" viewBox="0 0 ' + L + ' ' + H + '" role="img" aria-label="Graphique">' +
-    '<defs><clipPath id="' + id + '"><rect x="' + X(x0) + '" y="' + Y(y1) + '" width="' + (X(x1) - X(x0)) +
-    '" height="' + (Y(y0) - Y(y1)) + '"/></clipPath>' +
-    '<marker id="fl' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">' +
-    '<path d="M0 0L10 5L0 10z" fill="#5b6473"/></marker></defs>';
-  // Quadrillage
-  s += '<g stroke="#dde3ea" stroke-width="1">';
-  for (let x = Math.ceil(x0 / px) * px; x <= x1 + 1e-9; x += px) s += '<line x1="' + X(x) + '" y1="' + Y(y0) + '" x2="' + X(x) + '" y2="' + Y(y1) + '"/>';
-  for (let y = Math.ceil(y0 / py) * py; y <= y1 + 1e-9; y += py) s += '<line x1="' + X(x0) + '" y1="' + Y(y) + '" x2="' + X(x1) + '" y2="' + Y(y) + '"/>';
-  s += '</g>';
-  // Axes et graduations
-  const axeY = Math.min(Math.max(0, y0), y1), axeX = Math.min(Math.max(0, x0), x1);
-  s += '<g stroke="#5b6473" stroke-width="1.3">' +
-    '<line x1="' + X(x0) + '" y1="' + Y(axeY) + '" x2="' + (X(x1) + 10) + '" y2="' + Y(axeY) + '" marker-end="url(#fl' + id + ')"/>' +
-    '<line x1="' + X(axeX) + '" y1="' + Y(y0) + '" x2="' + X(axeX) + '" y2="' + (Y(y1) - 10) + '" marker-end="url(#fl' + id + ')"/></g>';
-  s += '<g font-size="9.5" fill="#5b6473" font-family="system-ui, sans-serif">';
-  const etiqX = g.etiquettesX || px, etiqY = g.etiquettesY || py;
-  for (let x = Math.ceil(x0 / etiqX) * etiqX; x <= x1 + 1e-9; x += etiqX) {
-    if (Math.abs(x) < 1e-9) continue;
-    s += '<text x="' + X(x) + '" y="' + (Y(axeY) + 11) + '" text-anchor="middle">' + M.nombre(x) + '</text>';
-  }
-  for (let y = Math.ceil(y0 / etiqY) * etiqY; y <= y1 + 1e-9; y += etiqY) {
-    if (Math.abs(y) < 1e-9) continue;
-    s += '<text x="' + (X(axeX) - 4) + '" y="' + (Y(y) + 3.2) + '" text-anchor="end">' + M.nombre(y) + '</text>';
-  }
-  s += '<text x="' + (X(axeX) - 4) + '" y="' + (Y(axeY) + 11) + '" text-anchor="end">0</text>';
-  s += '<text x="' + (X(x1) + 6) + '" y="' + (Y(axeY) - 5) + '" font-style="italic">' + (g.nomX || "x") + '</text>';
-  s += '<text x="' + (X(axeX) + 5) + '" y="' + (Y(y1) - 4) + '" font-style="italic">' + (g.nomY || "y") + '</text>';
-  s += '</g>';
-  // Courbes
-  const couleurs = ["#1f4e79", "#d9480f", "#2b8a3e"];
-  (g.courbes || []).forEach(function (c, i) {
-    const f = M.interpolation(c.noeuds);
-    const a = c.noeuds[0][0], b = c.noeuds[c.noeuds.length - 1][0];
-    let d = "";
-    for (let k = 0; k <= 240; k++) {
-      const x = a + (b - a) * k / 240;
-      d += (k ? "L" : "M") + X(x) + " " + Y(f(x));
-    }
-    const coul = c.couleur || couleurs[i];
-    s += '<path d="' + d + '" fill="none" stroke="' + coul + '" stroke-width="2.4" clip-path="url(#' + id + ')"/>';
-    s += '<circle cx="' + X(a) + '" cy="' + Y(c.noeuds[0][1]) + '" r="2.6" fill="' + coul + '"/>' +
-         '<circle cx="' + X(b) + '" cy="' + Y(c.noeuds[c.noeuds.length - 1][1]) + '" r="2.6" fill="' + coul + '"/>';
-    if (c.nom) {
-      const pos = c.etiquette || [b, c.noeuds[c.noeuds.length - 1][1]];
-      s += '<text x="' + (X(pos[0]) + 4) + '" y="' + (Y(pos[1]) - 6) + '" font-size="12" font-weight="700" fill="' + coul +
-        '" font-family="system-ui, sans-serif">' + c.nom + '</text>';
-    }
-  });
-  // Droites
-  (g.droites || []).forEach(function (dr, i) {
-    const coul = dr.couleur || couleurs[(g.courbes || []).length + i];
-    s += '<line x1="' + X(x0) + '" y1="' + Y(dr.a * x0 + dr.b) + '" x2="' + X(x1) + '" y2="' + Y(dr.a * x1 + dr.b) +
-      '" stroke="' + coul + '" stroke-width="2.4" clip-path="url(#' + id + ')"/>';
-    if (dr.nom) {
-      // étiquette près du bord droit, à l'intérieur du cadre
-      let xe = x1 - 0.6 * px, ye = dr.a * xe + dr.b;
-      if (ye > y1 - 0.4 * py || ye < y0 + 0.4 * py) { ye = ye > y1 ? y1 - 0.6 * py : y0 + 0.6 * py; xe = dr.a ? (ye - dr.b) / dr.a : xe; }
-      s += '<text x="' + (X(xe) + 5) + '" y="' + (Y(ye) - 6) + '" font-size="12" font-weight="700" fill="' + coul +
-        '" font-family="system-ui, sans-serif">' + dr.nom + '</text>';
-    }
-  });
-  // Points (suites)
-  (g.points || []).forEach(function (p) {
-    s += '<g stroke="#1f4e79" stroke-width="2"><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) - 4) + '" x2="' + (X(p[0]) + 4) +
-      '" y2="' + (Y(p[1]) + 4) + '"/><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) + 4) + '" x2="' + (X(p[0]) + 4) +
-      '" y2="' + (Y(p[1]) - 4) + '"/></g>';
-  });
-  return s + '</svg>';
-}
-
-// t = { type: "signes", x: [libellés], signes: ["+", "−", …], zeros: [bool par valeur de x], nom }
-//   ou { type: "variations", x: [libellés], y: [nombres], nom }
-function tableauHTML(t) {
-  const n = t.x.length, cols = 2 * n - 1;
-  let h = '<div class="tableau" style="grid-template-columns: 3.2em repeat(' + cols + ', 1fr)">';
-  h += '<div class="tb-tete">x</div>';
-  for (let i = 0; i < n; i++) {
-    h += '<div class="tb-x">' + t.x[i] + '</div>';
-    if (i < n - 1) h += '<div class="tb-x"></div>';
-  }
-  if (t.type === "signes") {
-    h += '<div class="tb-tete">' + (t.nom || "f(x)") + '</div>';
-    for (let i = 0; i < n; i++) {
-      h += '<div class="tb-val' + (t.zeros[i] ? " tb-zero" : "") + '">' + (t.zeros[i] ? "0" : "") + '</div>';
-      if (i < n - 1) h += '<div class="tb-signe">' + t.signes[i] + '</div>';
-    }
-  } else {
-    h += '<div class="tb-tete tb-haute">' + (t.nom || "f") + '</div>';
-    for (let i = 0; i < n; i++) {
-      const avant = i > 0 ? t.y[i - 1] : null, apres = i < n - 1 ? t.y[i + 1] : null;
-      const voisin = apres !== null ? apres : avant;
-      const haut = t.y[i] > voisin;
-      h += '<div class="tb-var ' + (haut ? "haut" : "bas") + '">' + M.nombre(t.y[i]) + '</div>';
-      if (i < n - 1) h += '<div class="tb-fleche">' + (t.y[i + 1] > t.y[i] ? "↗" : "↘") + '</div>';
-    }
-  }
-  return h + '</div>';
-}
-
-/* ============================================================
    Séries
    ============================================================ */
 
@@ -501,21 +426,7 @@ function genererQuestion(theme, auto, vus) {
     if (!vus[q.enonce]) break;
   }
   vus[q.enonce] = true;
-  q.autoId = auto.id;
-  q.themeId = theme.id;
-  q.saisie = "";
-  q.reponseEleve = null;
-  q.ok = false;
-  q.corrigee = false;
-  // On ne garde que les erreurs fréquentes différentes de la bonne réponse
-  q.erreurs = (q.erreurs || []).filter(function (e) {
-    if (q.type === "intervalle") return !M.memeIntervalles(e[0], q.reponse, false);
-    if (typeof e[0] === "number" && typeof q.reponse === "number") return !M.proche(e[0], q.reponse);
-    if (Array.isArray(e[0]) && Array.isArray(q.reponse)) return !M.memeListe(e[0], q.reponse);
-    if (typeof e[0] === "function" && q.reponseFonction) return !M.memeFonction(e[0], q.reponseFonction, q.lettres);
-    return true;
-  });
-  return q;
+  return preparerQuestion(q, theme, auto);
 }
 
 function creerSerie(type, themeId, autoId) {
@@ -557,32 +468,9 @@ function lancerSerie(type, themeId, autoId, remplacer) {
 }
 
 function titreSerie(s) {
-  if (s.type === "bac") return "Série bac";
+  if (s.type === "bac") return classeActuelle().serieMelangee;
   if (s.type === "auto") return trouverAuto(s.autoId).auto.titre;
   return trouverTheme(s.themeId).titre;
-}
-
-function joli(saisie) {
-  return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−").replace(/;/g, " ; ");
-}
-
-function blocCorrection(q) {
-  return '<div class="explication">' + q.explication + '</div>' +
-    (q.astuce ? '<div class="astuce"><strong>🧮 Calcul sans calculatrice</strong><br>' + q.astuce + '</div>' : "") +
-    '<button class="lien" data-action="fiche" data-auto="' + q.autoId + '">📘 Revoir la méthode</button>';
-}
-
-function consigne(q) {
-  if (q.consigne) return q.consigne;
-  switch (q.type) {
-    case "pourcentage": return "Réponse en %.";
-    case "fraction": return "Réponse sous forme d'entier ou de fraction irréductible (touche ÷ pour la barre de fraction).";
-    case "solutions": return "Sépare les solutions par « ; ».";
-    case "expression": return "Utilise la touche x pour la lettre x.";
-    case "intervalle": return "Réponse sous forme d'intervalle, par exemple [−2 ; 3] ou ]−∞ ; 4[ (∪ pour une réunion).";
-  }
-  if (q.forme === "decimal") return "Réponse en écriture décimale.";
-  return "";
 }
 
 
@@ -764,9 +652,9 @@ function questionSuivante() {
 }
 
 function enregistrerReponse(q) {
-  donnees.historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: Date.now() });
-  if (donnees.historique.length > MAX_HISTORIQUE) {
-    donnees.historique = donnees.historique.slice(-MAX_HISTORIQUE);
+  prog().historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: Date.now() });
+  if (prog().historique.length > MAX_HISTORIQUE) {
+    { const p = prog(); p.historique = p.historique.slice(-MAX_HISTORIQUE); }
   }
   ecrireSauvegarde();
 }
@@ -782,17 +670,17 @@ function terminerSerie() {
     for (const q of s.questions) {
       if (q.reponseEleve === null) q.ok = false;
       q.corrigee = true;
-      donnees.historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: s.fin });
+      prog().historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: s.fin });
     }
-    donnees.historique = donnees.historique.slice(-MAX_HISTORIQUE);
+    { const p = prog(); p.historique = p.historique.slice(-MAX_HISTORIQUE); }
   }
 
   s.score = s.questions.filter(function (q) { return q.ok; }).length;
-  donnees.series.push({
+  prog().series.push({
     t: s.fin, type: s.type, th: s.themeId, a: s.autoId,
     score: s.score, sur: s.questions.length, duree: Math.round(dureeSerie(s) / 1000)
   });
-  donnees.series = donnees.series.slice(-MAX_SERIES);
+  { const p = prog(); p.series = p.series.slice(-MAX_SERIES); }
   ecrireSauvegarde();
 
   etat.recapOuverts = {};
@@ -802,8 +690,7 @@ function terminerSerie() {
 }
 
 function dureeSerie(s) {
-  const d = (s.fin || Date.now()) - s.debut;
-  return s.type === "bac" ? Math.min(d, DUREE_BAC_MS) : d;
+  return (s.fin || Date.now()) - s.debut;
 }
 
 function quitterSerie() {
@@ -815,19 +702,13 @@ function quitterSerie() {
 }
 
 
-/* ---------- Chronomètre de la série bac ---------- */
+/* ---------- Chronomètre de la série bac (temps écoulé, sans limite) ---------- */
 
 function majChrono() {
   const s = etat.serie;
   const el = $("chrono");
   if (!s || s.type !== "bac" || s.terminee || !el) return;
-  const reste = DUREE_BAC_MS - (Date.now() - s.debut);
-  el.textContent = "⏱ " + formaterDuree(reste);
-  el.classList.toggle("urgent", reste < 2 * 60 * 1000);
-  if (reste <= 0) {
-    alert("Temps écoulé ! Les questions sans réponse comptent fausses.");
-    terminerSerie();
-  }
+  el.textContent = "⏱ " + formaterDuree(Date.now() - s.debut);
 }
 
 setInterval(function () {
@@ -887,8 +768,8 @@ function ecranRecap() {
 
 function ecranStats() {
   const semaine = Date.now() - 7 * 24 * 3600 * 1000;
-  const seriesSemaine = donnees.series.filter(function (x) { return x.t >= semaine; });
-  const questionsSemaine = donnees.historique.filter(function (x) { return x.t >= semaine; }).length;
+  const seriesSemaine = prog().series.filter(function (x) { return x.t >= semaine; });
+  const questionsSemaine = prog().historique.filter(function (x) { return x.t >= semaine; }).length;
 
   let themes = "";
   for (const th of themesActifs()) {
@@ -899,13 +780,14 @@ function ecranStats() {
       '<span class="stat-valeur ' + coul + '">' + (st.n ? st.pct + "&nbsp;%" : "—") + '</span></div>' +
       '<div class="barre"><div class="' + coul + '" style="width:' + (st.n ? st.pct : 0) + '%"></div></div>' +
       '<div class="stat-detail">' + (st.n
-        ? st.ok + " réponses justes sur les " + st.n + " dernières" + (st.n < 5 ? " (encore trop peu pour juger)" : "")
+        ? st.ok + (st.ok > 1 ? " réponses justes" : " réponse juste") + (st.n > 1 ? " sur les " + st.n + " dernières" : " sur la dernière") + (st.n < 5 ? " (encore trop peu pour juger)" : "")
         : "Pas encore de réponse") + '</div>' +
       '</div>';
   }
 
-  const bacs = donnees.series.filter(function (x) { return x.type === "bac"; }).slice(-5).reverse();
-  let listeBac = bacs.length ? "" : '<p class="aide">Aucune série bac pour l\'instant.</p>';
+  const classe = classeActuelle();
+  const bacs = prog().series.filter(function (x) { return x.type === "bac"; }).slice(-5).reverse();
+  let listeBac = bacs.length ? "" : '<p class="aide">Aucune ' + echapper(classe.serieMelangee.toLowerCase()) + ' pour l\'instant.</p>';
   for (const b of bacs) {
     listeBac += '<div class="stat-bac"><span>' + formaterDateCourte(b.t) + '</span>' +
       '<span class="stat-bac-score">' + b.score + '/' + b.sur + '</span>' +
@@ -920,14 +802,16 @@ function ecranStats() {
         '<div><span class="gros-chiffre">' + questionsSemaine + '</span>question' + (questionsSemaine > 1 ? "s" : "") + '</div>' +
         '<div class="resume-legende">sur les 7 derniers jours</div>' +
       '</div>' +
-      '<h2 class="section">Réussite par thème</h2>' +
+      (themes ? '<h2 class="section">Réussite par thème</h2>' +
       '<div class="carte">' + themes + '</div>' +
-      '<h2 class="section">Dernières séries bac</h2>' +
-      '<div class="carte">' + listeBac + '</div>' +
+      '<h2 class="section">Dernières ' + echapper(classe.seriesMelangees.toLowerCase()) + '</h2>' +
+      '<div class="carte">' + listeBac + '</div>' : "") +
       '<h2 class="section">Profil</h2>' +
       '<div class="carte profil">' +
         '<p><strong>' + echapper(donnees.profil.pseudo) + '</strong> · profil créé le ' +
           new Date(donnees.profil.creeLe).toLocaleDateString("fr-FR") + ' · ' + donnees.visites + ' visites</p>' +
+        '<p class="aide" style="margin:12px 0 6px">Ma classe (chaque classe a sa propre progression, rien n\'est perdu en changeant)&nbsp;:</p>' +
+        choixClasse(donnees.profil.classe) +
         '<button class="lien danger" data-action="effacer">Effacer mon profil et ma progression</button>' +
       '</div>' +
       piedDePage() +
@@ -1081,6 +965,23 @@ document.addEventListener("click", function (e) {
       break;
     }
     case "fin-recap": retour(); break;
+    case "choisir-classe": {
+      const id = el.dataset.classe;
+      if (etat.ecran === "profil") {
+        etat.classeChoisie = id;
+        etat.message = "";
+        const pseudo = $("pseudo").value;
+        afficher();
+        $("pseudo").value = pseudo;
+      } else if (donnees && donnees.profil.classe !== id) {
+        donnees.profil.classe = id;
+        prog();
+        ecrireSauvegarde();
+        etat.themeId = null;
+        afficher();
+      }
+      break;
+    }
     case "effacer":
       if (confirm("Effacer ton profil et toute ta progression sur ce téléphone ?") &&
           confirm("Vraiment ? C'est définitif.")) {
@@ -1105,8 +1006,14 @@ document.addEventListener("submit", function (e) {
     $("pseudo").value = pseudo;
     return;
   }
+  if (!etat.classeChoisie) {
+    etat.message = "Choisis ta classe.";
+    afficher();
+    $("pseudo").value = pseudo;
+    return;
+  }
   etat.message = "";
-  donnees = nouvelleSauvegarde(pseudo);
+  donnees = nouvelleSauvegarde(pseudo, etat.classeChoisie);
   ecrireSauvegarde();
   demanderStockagePersistant();
   naviguer("accueil", null, true);

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Relecture des automatismes</title>
+  <meta name="claude:search" content="Page de relecture pour professeur : catalogue des automatismes de mathématiques d'une app d'entraînement de première STMG. Pour chaque automatisme, elle affiche les listes de valeurs, les modèles d'énoncés à trous, les modèles de corrigé, les erreurs reconnues, la fiche de méthode et des exemples mis en page comme sur un téléphone.">
+  <meta name="version-app" content="0.8">
+  <script>
+    (function () {
+      var v = document.querySelector('meta[name="version-app"]').content;
+      document.write('<link rel="stylesheet" href="style.css?v=' + v + '">');
+    })();
+  </script>
+  <style>
+    body { background: #eef1f5; font-size: 16px; }
+    .relecture { display: grid; grid-template-columns: 290px 1fr; min-height: 100vh; }
+    .menu { background: #fff; border-right: 1px solid var(--gris-clair); padding: 16px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+    .menu h1 { font-size: 1.05rem; margin: 0 16px 4px; color: var(--bleu); }
+    .menu .sous-titre { font-size: .8rem; color: var(--gris); margin: 0 16px 14px; }
+    .menu h2 { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gris); margin: 16px 16px 4px; }
+    .menu a { display: flex; align-items: center; gap: 6px; padding: 6px 16px; color: var(--texte); text-decoration: none; font-size: .88rem; line-height: 1.3; }
+    .menu a:hover { background: var(--fond); }
+    .menu a.actif { background: var(--bleu-clair); color: var(--bleu); font-weight: 600; }
+    .menu .etat { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #c9d2de; }
+    .menu .etat.ok { background: var(--vert); }
+    .contenu { padding: 28px 36px 60px; max-width: 1180px; }
+    .contenu > header .id { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; color: var(--gris); }
+    .contenu > header h1 { margin: 2px 0 4px; font-size: 1.6rem; }
+    .contenu > header .rel-theme { color: var(--gris); }
+    .bloc { background: #fff; border-radius: var(--rayon); padding: 18px 22px; margin: 18px 0; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .bloc > h2 { font-size: 1.05rem; margin: 0 0 12px; color: var(--bleu); }
+    .bloc > h2 small { font-weight: 400; color: var(--gris); font-size: .85rem; }
+    table.donnees { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    table.donnees th, table.donnees td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--gris-clair); vertical-align: top; }
+    table.donnees th { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); font-weight: 600; }
+    .var { font-family: ui-monospace, Menlo, monospace; background: #fff3c4; padding: 1px 5px; border-radius: 4px; font-size: .88em; white-space: nowrap; }
+    .valeurs-liste { display: flex; flex-wrap: wrap; gap: 4px; }
+    .valeurs-liste span { background: var(--fond); border-radius: 5px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+    .valeurs-liste.difficiles span { background: var(--orange-clair); }
+    .modele { font-size: 1rem; line-height: 1.7; padding: 10px 14px; background: var(--fond); border-radius: 10px; margin: 0 0 8px; }
+    .modele .num { font-weight: 700; color: var(--bleu); margin-right: 6px; }
+    .trou { font-family: ui-monospace, Menlo, monospace; background: #fff3c4; color: #7a5a00; padding: 0 4px; border-radius: 4px; font-size: .9em; }
+    .variante { border-top: 1px solid #dfe5ee; padding-top: 14px; margin-top: 18px; }
+    .variante:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+    .variante h3, .titre-groupe { font-size: 1.05rem; color: var(--bleu, #1f4e79); margin: 0 0 10px; }
+    .titre-groupe { margin: 26px 0 12px; padding-top: 14px; border-top: 1px solid #dfe5ee; }
+    .lien-variante { cursor: pointer; text-decoration: underline; }
+    .dif { color: #b3261e; font-weight: 600; }
+    .legende { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: .88rem; margin-top: 10px; }
+    .note { font-size: .88rem; color: var(--gris); }
+    .exemples { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+    .exemple-col { width: 360px; }
+    .exemple-col h3 { font-size: .9rem; margin: 0 0 8px; color: var(--gris); font-weight: 600; }
+    .telephone { width: 360px; background: var(--fond); border: 10px solid #1d2430; border-radius: 34px; padding: 14px 12px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.15); font-size: 17px; }
+    .telephone .serie-haut { margin-bottom: 4px; }
+    .si-erreur { font-size: .85rem; margin-top: 10px; background: #fff; border-radius: 10px; padding: 10px 12px; }
+    .si-erreur div + div { margin-top: 6px; }
+    .si-erreur b { color: var(--rouge); }
+    .bouton-tirer { padding: 10px 16px; border: none; border-radius: 10px; background: var(--bleu); color: #fff; font-weight: 600; cursor: pointer; }
+    .a-venir { background: var(--orange-clair); color: var(--orange); border-radius: 10px; padding: 12px 16px; }
+    .fiche-tel .fiche-panneau { position: static; max-height: none; border-radius: 14px; animation: none; padding-top: 12px; }
+    .fiche-tel .fiche-haut { position: static; }
+    @media (max-width: 800px) { .relecture { grid-template-columns: 1fr; } .menu { position: static; height: auto; } .contenu { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <div class="relecture">
+    <nav class="menu" id="menu"></nav>
+    <main class="contenu" id="contenu"></main>
+  </div>
+
+  <script>
+    (function () {
+      var v = document.querySelector('meta[name="version-app"]').content;
+      [
+        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/classes.js", "rendu.js"].forEach(function (f) {
+        document.write('<script src="' + f + '?v=' + v + '"><\/script>');
+      });
+    })();
+  </script>
+  <script>
+  "use strict";
+
+  /* Page de relecture : affiche, pour chaque automatisme, ses modèles
+     (valeurs, énoncés, corrigé, erreurs) et des exemples mis en page
+     comme dans l'app. Elle n'est pas reliée à l'app des élèves. */
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  function tous() {
+    const l = [];
+    BANQUE.forEach(function (th) { th.automatismes.forEach(function (a) { l.push({ theme: th, auto: a }); }); });
+    return l;
+  }
+
+  function trous(t) {
+    return echapper(t).replace(/\{(\w+)\}/g, '<span class="trou">{$1}</span>')
+      .replace(/&lt;(\/?)(strong|sub|sup|br)&gt;/g, "<$1$2>");
+  }
+
+  function texteValeur(v, q) {
+    if (v === null || v === undefined) return "—";
+    if (typeof v === "number") return M.nombre(v);
+    if (typeof v === "function") return "(une expression)";
+    if (Array.isArray(v)) {
+      if (v.length && typeof v[0] === "object") return M.texteIntervalles(v);
+      return v.map(M.nombre).join(" ; ");
+    }
+    return String(v);
+  }
+
+  function menu(courant) {
+    let h = "<h1>Relecture des automatismes</h1><p class='sous-titre'>Version " +
+      document.querySelector('meta[name="version-app"]').content + " · page réservée au professeur</p>";
+    BANQUE.forEach(function (th) {
+      if (!th.automatismes.length) return;
+      h += "<h2>" + echapper(th.titre) + "</h2>";
+      th.automatismes.forEach(function (a) {
+        h += '<a href="#' + a.id + '" class="' + (a.id === courant ? "actif" : "") + '">' +
+          '<span class="etat' + (a.modele ? " ok" : "") + '" title="' + (a.modele ? "catalogue complet" : "catalogue à venir") + '"></span>' +
+          echapper(a.titre) + "</a>";
+      });
+    });
+    $("menu").innerHTML = h;
+  }
+
+
+  // ----- Catalogue : énoncés, réponse, corrigé, astuces, erreurs -----
+
+  function blocModele(titre, t) { return '<p style="margin:12px 0 4px"><strong>' + titre + '</strong></p><div class="modele">' + trous(t) + "</div>"; }
+
+  function tableCarte(carte, selon) {
+    return '<table class="donnees"><tr><th>Cas' + (selon ? " (selon " + echapper(selon) + ")" : "") + '</th><th>Texte affiché</th></tr>' +
+      carte.map(function (c) {
+        return "<tr><td>" + echapper(c.quand || c.cle) + "</td><td>" + (c.texte ? trous(c.texte) : '<span class="note">pas d\'astuce</span>') + "</td></tr>";
+      }).join("") + "</table>";
+  }
+
+  function blocAstuce(V) {
+    if (V.astuce) return blocModele("Astuce « Calcul sans calculatrice » :", V.astuce);
+    if (V.astuces) return '<p style="margin:12px 0 4px"><strong>Astuce « Calcul sans calculatrice » :</strong> elle dépend du cas.</p>' + tableCarte(V.astuces.carte, V.astuces.selon);
+    return '<p class="note" style="margin-top:12px">Pas d\'astuce de calcul.</p>';
+  }
+
+  function blocErreurs(V) {
+    if (!V.erreurs || !V.erreurs.length) return '<p class="note" style="margin-top:12px">Pas d\'erreur classique reconnue (la réponse est simplement comptée fausse).</p>';
+    return '<p style="margin:12px 0 4px"><strong>Erreurs reconnues :</strong></p><table class="donnees"><tr><th>Si l\'élève répond…</th><th>Message affiché</th></tr>' +
+      V.erreurs.map(function (e) { return "<tr><td>" + echapper(e.si) + "</td><td>« " + trous(e.message) + " »</td></tr>"; }).join("") + "</table>";
+  }
+
+  function blocVariante(V, commun) {
+    let h = "";
+    h += '<p style="margin:0 0 4px"><strong>' + (V.enonces.length > 1 ? "Modèles d'énoncés (un est choisi au hasard) :" : "Modèle d'énoncé :") + '</strong></p>' +
+      V.enonces.map(function (e, i) { return '<div class="modele">' + (V.enonces.length > 1 ? '<span class="num">' + (i + 1) + '.</span>' : "") + trous(e) + "</div>"; }).join("");
+    if (V.consigne) h += blocModele("Consigne sous l'énoncé :", V.consigne);
+    h += '<p style="margin:12px 0 4px"><strong>Réponse attendue :</strong> <span class="modele" style="display:inline-block;padding:2px 10px;margin:0">' + trous(V.reponse) + "</span></p>";
+    h += blocModele("Corrigé :", V.corrige);
+    h += blocAstuce(V) + blocErreurs(V);
+    return h;
+  }
+
+  function fusion(m, V) {
+    const r = {};
+    ["enonces", "reponse", "corrige", "astuce", "astuces", "erreurs", "consigne"].forEach(function (k) { if (m[k] !== undefined) r[k] = m[k]; });
+    return Object.assign(r, V);
+  }
+
+  function proportions(m) {
+    // part de chaque variante parmi les questions faciles / difficiles
+    const p = 1 - 0.2, res = m.variantes.map(function () { return 0; });
+    [[false, p], [true, 1 - p]].forEach(function (x) {
+      let tot = 0;
+      m.variantes.forEach(function (V) { const n = V.niveau || "tous"; if (n === "tous" || (n === "difficile") === x[0]) tot += V.poids || 1; });
+      m.variantes.forEach(function (V, i) { const n = V.niveau || "tous"; if (tot && (n === "tous" || (n === "difficile") === x[0])) res[i] += x[1] * (V.poids || 1) / tot; });
+    });
+    return res;
+  }
+
+  function legende(m) {
+    if (!m.trous) return "";
+    return '<div class="legende">' + Object.keys(m.trous).map(function (k) {
+      return '<span class="trou">{' + k + '}</span><span>' + echapper(m.trous[k]) + "</span>";
+    }).join("") + "</div>";
+  }
+
+  function sectionsModele(m) {
+    let h = "";
+    if (!m.variantes) {
+      h += '<section class="bloc"><h2>2. Les modèles d\'énoncés <small>(un est choisi au hasard)</small></h2>' +
+        m.enonces.map(function (e, i) { return '<div class="modele"><span class="num">' + (i + 1) + '.</span>' + trous(e) + "</div>"; }).join("") +
+        (m.consigne ? blocModele("Consigne sous l'énoncé :", m.consigne) : "") + legende(m) + "</section>";
+      h += '<section class="bloc"><h2>3. La réponse attendue et le corrigé</h2>' +
+        '<p><strong>Réponse attendue :</strong> <span class="modele" style="display:inline-block;padding:2px 10px">' + trous(m.reponse) + '</span></p>' +
+        (m.format ? '<p class="note">Format : ' + echapper(m.format) + "</p>" : "") +
+        blocModele("Modèle de corrigé :", m.corrige) + blocAstuce(m) + sousModeles(m) + "</section>";
+      h += '<section class="bloc"><h2>4. Les erreurs reconnues <small>(message affiché si l\'élève donne cette valeur)</small></h2>' + blocErreurs(m) +
+        '<p class="note">Une erreur qui tomberait par hasard sur la bonne réponse est ignorée.</p></section>';
+      return h;
+    }
+    const parts = proportions(m);
+    h += '<section class="bloc"><h2>2. Les variantes <small>(chaque question suit une variante, tirée au hasard)</small></h2>' +
+      '<table class="donnees"><tr><th>#</th><th>Variante</th><th>Niveau</th><th>Part des questions</th></tr>' +
+      m.variantes.map(function (V, i) {
+        const n = V.niveau || "tous";
+        return "<tr><td>" + (i + 1) + '</td><td><a href="#' + "v" + (i + 1) + '" class="lien-variante" data-v="' + i + '">' + echapper(V.nom) + "</a></td><td>" +
+          (n === "facile" ? "facile" : n === "difficile" ? '<span class="dif">difficile</span>' : "facile et difficile") + "</td><td>≈ " + Math.round(parts[i] * 100) + " %</td></tr>";
+      }).join("") + "</table>" +
+      (m.format ? '<p class="note" style="margin-top:10px">Format de réponse : ' + echapper(m.format) + "</p>" : "") +
+      '<p class="note">Les textes communs à toutes les variantes sont répétés dans chacune, pour pouvoir les lire d\'un bloc.</p>' +
+      '<p style="margin:14px 0 4px"><strong>Signification des trous {…}</strong></p>' + legende(m) + sousModeles(m) + "</section>";
+    h += '<section class="bloc"><h2>3. Le détail de chaque variante <small>(énoncés, réponse, corrigé, astuce, erreurs)</small></h2>' +
+      m.variantes.map(function (V, i) {
+        return '<div class="variante" id="variante-' + i + '"><h3>Variante ' + (i + 1) + " · " + echapper(V.nom) + "</h3>" + blocVariante(fusion(m, V)) + "</div>";
+      }).join("") + "</section>";
+    return h;
+  }
+
+  function sousModeles(m) {
+    if (!m.sousModeles) return "";
+    return m.sousModeles.map(function (s) {
+      return '<p style="margin:14px 0 4px"><strong>Le trou <span class="trou">{' + s.trou + '}</span> : ' + echapper(s.titre) + "</strong></p>" + tableCarte(s.carte);
+    }).join("");
+  }
+
+  // Une question mise en page comme dans l'app (réponse juste, corrigé ouvert)
+  function telephone(q, titre, faux) {
+    const r = faux ? faux.saisie : q.reponseAffichee;
+    return '<div class="telephone">' +
+      '<div class="serie-haut"><span class="icone">✕</span><div class="serie-titre">' + echapper(titre) + '</div><div class="serie-compteur">1/3</div></div>' +
+      '<div class="progression"><div style="width:33%"></div></div>' +
+      '<div class="carte question"><div class="q-auto">' + echapper(titre) + '</div>' +
+        '<div class="enonce">' + q.enonce + '</div>' + illustration(q) +
+        (consigne(q) ? '<div class="consigne">' + consigne(q) + '</div>' : "") + '</div>' +
+      '<div class="saisie ' + (faux ? "faux" : "juste") + '"><span>' + r + '</span></div>' +
+      '<div class="bas" style="margin-top:12px"><div class="retour-correction ' + (faux ? "faux" : "juste") + '">' +
+        '<div class="rc-titre">' + (faux ? "❌ Pas tout à fait" : "✅ Bonne réponse&nbsp;!") + '</div>' +
+        (faux ? '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>' : "") +
+        (faux && faux.message ? '<p class="piege">💡 ' + faux.message + '</p>' : "") +
+        blocCorrection(q) + '</div>' +
+        '<button class="bouton">Question suivante</button></div>' +
+      '</div>';
+  }
+
+  function listeErreurs(q) {
+    if (!q.erreurs.length) return "";
+    return '<div class="si-erreur"><strong>Erreurs reconnues pour cette question :</strong>' +
+      q.erreurs.map(function (e) { return "<div>Si l'élève répond <b>" + texteValeur(e[0], q) + "</b> → « " + e[1] + " »</div>"; }).join("") + "</div>";
+  }
+
+  function exemple(theme, auto, opts) {
+    for (let k = 0; k < 20; k++) {
+      const q = auto.generer(opts);
+      if (q) return preparerQuestion(q, theme, auto);
+    }
+    return null;
+  }
+
+  function afficherExemples(theme, auto) {
+    let h = "";
+    const m = auto.modele;
+    if (m) {
+      const groupes = m.variantes ? m.variantes.map(function (V, i) { return { V: fusion(m, V), i: i }; }) : [{ V: m, i: undefined }];
+      groupes.forEach(function (g) {
+        const niv = g.V.niveau || "tous";
+        const niveaux = niv === "facile" ? [false] : niv === "difficile" ? [true] : (m.variantes ? [false, true] : [false, true]);
+        let cols = "";
+        g.V.enonces.forEach(function (_, e) {
+          niveaux.forEach(function (diff) {
+            const q = exemple(theme, auto, { variante: g.i, enonce: e, difficile: diff });
+            if (!q) return;
+            cols += '<div class="exemple-col"><h3>' + (g.V.enonces.length > 1 ? "Énoncé " + (e + 1) + " · " : "") + (diff ? "question difficile" : "question facile") + "</h3>" +
+              telephone(q, auto.titre) + listeErreurs(q) + "</div>";
+          });
+        });
+        const q = exemple(theme, auto, { variante: g.i, enonce: 0, difficile: niv === "difficile" });
+        if (q && q.erreurs.length) {
+          const e = q.erreurs[0];
+          cols += '<div class="exemple-col"><h3>Si l\'élève se trompe</h3>' + telephone(q, auto.titre, { saisie: texteValeur(e[0], q), message: e[1] }) + "</div>";
+        }
+        h += (m.variantes ? '<h3 class="titre-groupe">Variante ' + (g.i + 1) + " · " + echapper(g.V.nom) + "</h3>" : "") + '<div class="exemples">' + cols + "</div>";
+      });
+    } else {
+      h += '<div class="exemples">';
+      for (let k = 0; k < 6; k++) {
+        const q = exemple(theme, auto);
+        h += '<div class="exemple-col"><h3>Exemple ' + (k + 1) + '</h3>' + telephone(q, auto.titre) + listeErreurs(q) + '</div>';
+      }
+      h += '</div>';
+    }
+    $("exemples").innerHTML = h;
+  }
+
+  function afficher(id) {
+    const l = tous();
+    const sel = l.find(function (x) { return x.auto.id === id; }) || l.find(function (x) { return x.auto.modele; }) || l[0];
+    const th = sel.theme, a = sel.auto, m = a.modele;
+    menu(a.id);
+    let h = '<header><div class="id">' + a.id + '</div><h1>' + echapper(a.titre) + '</h1><div class="rel-theme">Thème : ' + echapper(th.titre) + '</div></header>';
+
+    if (m) {
+      // Valeurs
+      h += '<section class="bloc"><h2>1. Les valeurs tirées au hasard <small>(environ 4 questions sur 5 avec les valeurs faciles)</small></h2>' +
+        '<table class="donnees"><tr><th>Nom</th><th>Rôle</th><th>Valeurs possibles</th></tr>';
+      Object.keys(m.valeurs).forEach(function (cle) {
+        const v = m.valeurs[cle];
+        let vals = "";
+        if (v.faciles) vals += '<div class="note">Faciles :</div><div class="valeurs-liste">' + v.faciles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
+        if (v.difficiles) vals += '<div class="note" style="margin-top:6px">Difficiles :</div><div class="valeurs-liste difficiles">' + v.difficiles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
+        if (v.liste) vals += v.liste.length && typeof v.liste[0] === "string"
+          ? v.liste.map(function (x) { return "<div>" + echapper(x) + "</div>"; }).join("")
+          : '<div class="valeurs-liste">' + v.liste.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
+        if (v.condition) vals += '<div class="note" style="margin-top:6px">Condition : ' + echapper(v.condition) + "</div>";
+        h += '<tr><td><span class="var">' + cle + '</span></td><td>' + echapper(v.role) + '</td><td>' + vals + '</td></tr>';
+      });
+      h += "</table>";
+      if (m.calculs) h += '<p class="note" style="margin:12px 0 0"><strong>Calculs faits ensuite :</strong> ' + m.calculs.map(echapper).join(" · ") + "</p>";
+      h += "</section>";
+
+      h += sectionsModele(m);
+    } else {
+      h += '<div class="a-venir">Le catalogue détaillé de cet automatisme (modèles et listes de valeurs) n\'est pas encore rédigé. Voici sa fiche et des exemples tirés au hasard.</div>';
+    }
+
+    // Fiche
+    h += '<section class="bloc"><h2>' + (m ? "5. " : "") + 'La fiche de méthode <small>(telle qu\'elle apparaît dans l\'app)</small></h2>' +
+      '<div class="telephone fiche-tel"><div class="fiche-panneau"><div class="fiche-haut"><h2>📘 ' + echapper(a.titre) + '</h2><span class="icone">✕</span></div>' +
+      '<div class="fiche-contenu">' + a.fiche + '</div><button class="bouton">J\'ai compris</button></div></div></section>';
+
+    // Exemples
+    h += '<section class="bloc"><h2>' + (m ? "6. " : "") + 'Exemples, mis en page comme dans l\'app</h2>' +
+      '<p><button class="bouton-tirer" id="tirer">🎲 Tirer d\'autres exemples</button></p><div id="exemples"></div></section>';
+
+    $("contenu").innerHTML = h;
+    afficherExemples(th, a);
+    document.querySelectorAll(".lien-variante").forEach(function (l) {
+      l.addEventListener("click", function () { $("variante-" + l.dataset.v).scrollIntoView({ behavior: "smooth" }); });
+    });
+    $("tirer").addEventListener("click", function () { afficherExemples(th, a); });
+    window.scrollTo(0, 0);
+  }
+
+  window.addEventListener("hashchange", function () { afficher(location.hash.slice(1)); });
+  afficher(location.hash.slice(1));
+  </script>
+</body>
+</html>

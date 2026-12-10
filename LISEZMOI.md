@@ -9,33 +9,72 @@ La progression de chaque élève est enregistrée sur son propre téléphone
 | Fichier | Rôle |
 | --- | --- |
 | `index.html` | Page de l'app (contient le numéro de version) |
-| `exercices.js` | **Le contenu** : thèmes, automatismes, fiches, générateurs de questions |
+| `exercices/` | **Le contenu**, un fichier par thème (voir ci-dessous) |
+| `rendu.js` | Mise en page d'une question (énoncé, graphique, tableau, corrigé), commune à l'app et à la page de relecture |
+| `relecture.html` | Page de relecture pour le professeur (non reliée à l'app des élèves) |
 | `app.js` | Fonctionnement : écrans, séries, sauvegarde, stats, mises à jour |
 | `maths.js` | Lecture et vérification des réponses, mise en forme des nombres |
 | `style.css` | Apparence |
 | `version.json` | Numéro de la dernière version publiée |
 | `manifest.json`, `icon-*.png` | Installation sur l'écran d'accueil |
 
+## Le dossier `exercices/`
+
+| Fichier | Contenu |
+| --- | --- |
+| `outils.js` | Outils communs (tirage des variantes, remplissage des modèles, courbes, intervalles…) |
+| `proportions.js`, `evolutions.js`, `calcul-numerique.js`, `calcul-litteral.js`, `fonctions.js`, `fonctions-affines.js`, `suites.js` | Les automatismes de chaque thème |
+| `classes.js` | **Les classes** (1re STMG, 1re Spé maths, 2de) : pour chacune, ses thèmes et les automatismes qu'elle prend dans la banque |
+
+Dans un fichier de thème, chaque automatisme a un `modele` qui contient **tous les textes** :
+énoncés, réponse, corrigé, astuce, messages d'erreur, éventuellement découpés en `variantes`.
+Les mots entre accolades, comme `{total}`, sont remplacés par les valeurs tirées au hasard.
+Pour corriger une formulation, il suffit de modifier le texte dans le `modele`,
+en gardant les mots entre accolades. La page `relecture.html` montre tout cela
+avec des exemples.
+
+Les fichiers de thème forment une **banque commune** à toutes les classes.
+Pour ajouter un fichier à la banque : le créer dans `exercices/`, l'ajouter dans
+`classes.js` (liste `BANQUE` en bas, et dans les thèmes des classes concernées)
+et dans la liste des fichiers chargés de `index.html` et `relecture.html`.
+
+## Les classes
+
+Chaque élève choisit sa classe dans son profil (il peut en changer dans l'onglet Stats).
+Chaque classe a sa propre progression : changer de classe ne perd rien.
+
+Dans `classes.js`, une classe compose ses thèmes avec les automatismes de la banque :
+
+- `tous(AUTOS_PROPORTIONS)` : tous ceux d'un fichier ;
+- `pris(AUTOS_FONCTIONS_AFFINES, ["aff-coefficients", "aff-signe"])` : seulement certains ;
+- `regle(automatisme, { … })` : avec des réglages propres à cette classe
+  (titre, part de questions difficiles, variantes retirées ou passées en facile/difficile,
+  poids). Le mode d'emploi est en commentaire au-dessus de la fonction `regle`.
+
+Un même automatisme peut ainsi apparaître dans plusieurs classes,
+avec des réglages différents, sans être recopié.
+
 ## Activer un thème
 
-Dans `exercices.js`, tout en bas, chaque thème a deux réglages :
+Dans `exercices/classes.js`, chaque thème d'une classe a deux réglages :
 
 - `visible: true` : le thème apparaît (sinon il est grisé « Bientôt ») ;
-- `serieBac: true` : il entre dans la série bac.
+- `serieBac: true` : il entre dans la série mélangée (« Série bac »).
 
 Un thème ne devient actif que s'il contient des automatismes.
 
 Pour masquer un seul automatisme (par exemple pas encore étudié en classe),
-ajouter `actif: false,` juste sous sa ligne `id: "…",`.
+ajouter `actif: false,` juste sous sa ligne `id: "…",` (dans le fichier du thème).
 
 ## Publier une mise à jour
 
 1. Modifier les fichiers voulus.
 2. Dans **index.html**, changer le numéro de la ligne marquée ★ :
-   `<meta name="version-app" content="0.4">`
-3. Dans **version.json**, mettre le même numéro : `{ "version": "0.4" }`.
+   `<meta name="version-app" content="0.8">`
+3. Dans **version.json**, mettre le même numéro : `{ "version": "0.8" }`.
 4. Envoyer tous les fichiers modifiés **dans un seul commit**
-   (Add file → Upload files → Commit changes).
+   (Add file → Upload files → Commit changes). Pour le dossier `exercices/`,
+   glisser le dossier entier dans la zone d'envoi : GitHub garde son nom.
 
 Après quelques minutes, les élèves voient le bandeau
 « Nouvelle version disponible » (jamais pendant une série).
@@ -45,4 +84,4 @@ Leur progression est conservée.
 
 - Renommer le dépôt (l'adresse changerait et les élèves perdraient leur progression).
 - Changer `CLE_SAUVEGARDE` dans app.js.
-- Changer l'identifiant (`id`) d'un thème ou d'un automatisme existant.
+- Changer l'identifiant (`id`) d'une classe, d'un thème ou d'un automatisme existant.
