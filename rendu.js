@@ -20,6 +20,19 @@ function sansBalises(html) {
 }
 
 
+// La variable x en italique (police différente du signe ×).
+// On ne touche qu'au texte, jamais à l'intérieur des balises.
+function italiqueX(html) {
+  if (!html) return html;
+  return String(html).split(/(<[^>]+>)/).map(function (morceau) {
+    if (morceau.charAt(0) === "<") return morceau;
+    return morceau
+      .replace(/(^|[^A-Za-zÀ-ÿ&#])x(?![A-Za-zÀ-ÿ])/g, '$1<span class="vx">x</span>')
+      // « ax », « kx »… : une lettre de coefficient collée à x
+      .replace(/(^|[^A-Za-zÀ-ÿ&#])([abckmpq])x(?![A-Za-zÀ-ÿ])/g, '$1$2<span class="vx">x</span>');
+  }).join("");
+}
+
 // Complète une question produite par un générateur
 function preparerQuestion(q, theme, auto) {
   q.autoId = auto.id;
@@ -32,19 +45,33 @@ function preparerQuestion(q, theme, auto) {
   q.erreurs = (q.erreurs || []).filter(function (e) {
     if (q.type === "intervalle") return !M.memeIntervalles(e[0], q.reponse, false);
     if (typeof e[0] === "number" && typeof q.reponse === "number") return !M.proche(e[0], q.reponse);
+    if (q.type === "couple") return !(M.proche(e[0][0], q.reponse[0]) && M.proche(e[0][1], q.reponse[1]));
     if (Array.isArray(e[0]) && Array.isArray(q.reponse)) return !M.memeListe(e[0], q.reponse);
     if (typeof e[0] === "function" && q.reponseFonction) return !M.memeFonction(e[0], q.reponseFonction, q.lettres);
+    if (typeof e[0] === "string") return e[0] !== q.reponse;
     return true;
   });
+  ["enonce", "reponseAffichee", "explication", "astuce", "consigne"].forEach(function (k) {
+    if (typeof q[k] === "string") q[k] = italiqueX(q[k]);
+  });
+  q.erreurs.forEach(function (e) { e[1] = italiqueX(e[1]); });
   return q;
 }
 
+// Touches spéciales : U = uₙ₊₁, u = uₙ (suites)
+const LIBELLE_TOUCHE = { U: "u<sub>n+1</sub>", u: "u<sub>n</sub>", x: '<span class="vx">x</span>' };
+
 function joli(saisie) {
-  return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−").replace(/;/g, " ; ");
+  return echapper(saisie).replace(/\*/g, "×").replace(/-/g, "−").replace(/;/g, " ; ")
+    .replace(/=/g, " = ")
+    .replace(/\^(−?\d+|n|\([^)]*\))/g, "<sup>$1</sup>")
+    // lettres isolées seulement (pas dans un mot comme « géométrique »)
+    .replace(/(^|[^A-Za-zÀ-ÿ])([Uux])(?![A-Za-zÀ-ÿ])/g, function (m, avant, c) { return avant + LIBELLE_TOUCHE[c]; });
 }
 
 function blocCorrection(q) {
   return '<div class="explication">' + q.explication + '</div>' +
+    (q.tableauCorrige ? tableauHTML(q.tableauCorrige) : "") +
     (q.astuce ? '<div class="astuce"><strong>🧮 Calcul sans calculatrice</strong><br>' + q.astuce + '</div>' : "") +
     '<button class="lien" data-action="fiche" data-auto="' + q.autoId + '">📘 Revoir la méthode</button>';
 }
@@ -55,7 +82,7 @@ function consigne(q) {
     case "pourcentage": return "Réponse en %.";
     case "fraction": return "Réponse sous forme d'entier ou de fraction irréductible (touche ÷ pour la barre de fraction).";
     case "solutions": return "Sépare les solutions par « ; ».";
-    case "expression": return "Utilise la touche x pour la lettre x.";
+    case "expression": return q.egalite ? "Écris l'égalité complète." : "Utilise la touche x pour la lettre x.";
     case "intervalle": return "Réponse sous forme d'intervalle, par exemple [−2 ; 3] ou ]−∞ ; 4[ (∪ pour une réunion).";
   }
   if (q.forme === "decimal") return "Réponse en écriture décimale.";
@@ -66,8 +93,21 @@ function consigne(q) {
    Graphiques et tableaux (dessinés à partir de la question)
    ============================================================ */
 
+// Diagramme de Venn : v = { a, b, ab, hors (effectifs, ou "?"), nomA, nomB, nomE }
+function svgVenn(v) {
+  const t = function (x, y, val) { return '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-size="17" font-weight="700" fill="#1d2430">' + val + '</text>'; };
+  return '<svg class="graphique venn" viewBox="0 0 340 200" role="img" aria-label="Diagramme de Venn">' +
+    '<rect x="6" y="6" width="328" height="188" rx="10" fill="#f4f6f9" stroke="#5b6473" stroke-width="1.5"/>' +
+    '<text x="18" y="28" font-size="14" font-style="italic" fill="#5b6473">' + (v.nomE || "E") + '</text>' +
+    '<circle cx="135" cy="105" r="70" fill="rgba(31,78,121,.12)" stroke="#1f4e79" stroke-width="2"/>' +
+    '<circle cx="210" cy="105" r="70" fill="rgba(217,72,15,.10)" stroke="#d9480f" stroke-width="2"/>' +
+    '<text x="88" y="42" font-size="15" font-weight="700" fill="#1f4e79">' + (v.nomA || "A") + '</text>' +
+    '<text x="245" y="42" font-size="15" font-weight="700" fill="#d9480f">' + (v.nomB || "B") + '</text>' +
+    t(105, 111, v.a) + t(172, 111, v.ab) + t(242, 111, v.b) + t(305, 180, v.hors) + '</svg>';
+}
+
 function illustration(q) {
-  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "");
+  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "") + (q.venn ? svgVenn(q.venn) : "");
 }
 
 let numeroGraphique = 0;
@@ -147,8 +187,9 @@ function svgGraphique(g) {
         '" font-family="system-ui, sans-serif">' + dr.nom + '</text>';
     }
   });
-  // Points (suites)
+  // Points (suites, repérage) ; p[2] = nom facultatif
   (g.points || []).forEach(function (p) {
+    if (p[2]) s += '<text x="' + (X(p[0]) + 6) + '" y="' + (Y(p[1]) - 6) + '" font-size="13" font-weight="700" fill="#1f4e79" font-family="system-ui, sans-serif">' + p[2] + '</text>';
     s += '<g stroke="#1f4e79" stroke-width="2"><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) - 4) + '" x2="' + (X(p[0]) + 4) +
       '" y2="' + (Y(p[1]) + 4) + '"/><line x1="' + (X(p[0]) - 4) + '" y1="' + (Y(p[1]) + 4) + '" x2="' + (X(p[0]) + 4) +
       '" y2="' + (Y(p[1]) - 4) + '"/></g>';
@@ -174,12 +215,14 @@ function tableauHTML(t) {
     }
   } else {
     h += '<div class="tb-tete tb-haute">' + (t.nom || "f") + '</div>';
+    // t.fleches (facultatif) : "↗" ou "↘" pour chaque intervalle ; une valeur y vaut null aux bornes infinies
+    const fleche = function (i) { return t.fleches ? t.fleches[i] : (t.y[i + 1] > t.y[i] ? "↗" : "↘"); };
     for (let i = 0; i < n; i++) {
-      const avant = i > 0 ? t.y[i - 1] : null, apres = i < n - 1 ? t.y[i + 1] : null;
-      const voisin = apres !== null ? apres : avant;
-      const haut = t.y[i] > voisin;
-      h += '<div class="tb-var ' + (haut ? "haut" : "bas") + '">' + M.nombre(t.y[i]) + '</div>';
-      if (i < n - 1) h += '<div class="tb-fleche">' + (t.y[i + 1] > t.y[i] ? "↗" : "↘") + '</div>';
+      let haut;
+      if (i < n - 1) haut = fleche(i) === "↘";
+      else haut = fleche(i - 1) === "↗";
+      h += '<div class="tb-var ' + (haut ? "haut" : "bas") + '">' + (t.y[i] === null ? "" : M.nombre(t.y[i])) + '</div>';
+      if (i < n - 1) h += '<div class="tb-fleche">' + fleche(i) + '</div>';
     }
   }
   return h + '</div>';

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <title>Relecture des automatismes</title>
   <meta name="claude:search" content="Page de relecture pour professeur : catalogue des automatismes de mathématiques d'une app d'entraînement de première STMG. Pour chaque automatisme, elle affiche les listes de valeurs, les modèles d'énoncés à trous, les modèles de corrigé, les erreurs reconnues, la fiche de méthode et des exemples mis en page comme sur un téléphone.">
-  <meta name="version-app" content="0.8">
+  <meta name="version-app" content="0.10">
   <script>
     (function () {
       var v = document.querySelector('meta[name="version-app"]').content;
@@ -75,7 +75,7 @@
     (function () {
       var v = document.querySelector('meta[name="version-app"]').content;
       [
-        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/classes.js", "rendu.js"].forEach(function (f) {
+        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/nombres.js", "exercices/algebre.js", "exercices/second-degre.js", "exercices/suites-ag.js", "exercices/derivation.js", "exercices/ensembles.js", "exercices/arithmetique.js", "exercices/racines.js", "exercices/ensembles-nombres.js", "exercices/reperage.js", "exercices/classes.js", "rendu.js"].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + v + '"><\/script>');
       });
     })();
@@ -326,7 +326,7 @@
     // Fiche
     h += '<section class="bloc"><h2>' + (m ? "5. " : "") + 'La fiche de méthode <small>(telle qu\'elle apparaît dans l\'app)</small></h2>' +
       '<div class="telephone fiche-tel"><div class="fiche-panneau"><div class="fiche-haut"><h2>📘 ' + echapper(a.titre) + '</h2><span class="icone">✕</span></div>' +
-      '<div class="fiche-contenu">' + a.fiche + '</div><button class="bouton">J\'ai compris</button></div></div></section>';
+      '<div class="fiche-contenu">' + italiqueX(a.fiche) + '</div><button class="bouton">J\'ai compris</button></div></div></section>';
 
     // Exemples
     h += '<section class="bloc"><h2>' + (m ? "6. " : "") + 'Exemples, mis en page comme dans l\'app</h2>' +

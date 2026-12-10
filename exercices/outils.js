@@ -98,7 +98,7 @@ const OUTILS = (function () {
   function monome(c, d, premier) {
     const abs = Math.abs(c);
     const coef = d === 0 ? nombre(abs) : (abs === 1 ? "" : nombre(abs));
-    const lettre = d === 0 ? "" : d === 1 ? "x" : "x²";
+    const lettre = d === 0 ? "" : d === 1 ? "x" : "x" + "⁰¹²³⁴⁵⁶⁷⁸⁹"[d];
     const signe = c < 0 ? (premier ? "−" : " − ") : (premier ? "" : " + ");
     return signe + coef + lettre;
   }
@@ -115,7 +115,7 @@ const OUTILS = (function () {
     return termes(liste);
   }
   function fonctionPoly(c) {
-    return function (e) { return c[0] + (c[1] || 0) * e.x + (c[2] || 0) * e.x * e.x; };
+    return function (e) { return c.reduce(function (acc, k, d) { return acc + (k || 0) * Math.pow(e.x, d); }, 0); };
   }
   // Expression du premier degré ax + b, pour les parenthèses : « 2x − 3 »
   function affine(a, b) { return termes([[a, 1], [b, 0]].filter(function (t) { return t[0] !== 0; })); }

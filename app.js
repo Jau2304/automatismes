@@ -534,20 +534,30 @@ function ecranSerie() {
 }
 
 function clavier(q) {
+  // Réponse à choisir parmi quelques mots (croissante / décroissante…)
+  if (q.type === "choix") {
+    const court = q.choix.every(function (c) { return c.length <= 4; });
+    return '<div class="choix-reponse' + (court ? " court" : "") + '">' + q.choix.map(function (c) {
+      return '<button class="choix' + (q.saisie === c ? " choisi" : "") + '" data-choix="' + echapper(c) + '">' + echapper(c) + '</button>';
+    }).join("") + '</div><div class="clavier"><button class="k-valider seul" data-action="valider">Valider</button></div>';
+  }
   const touches = [
     ["7"], ["8"], ["9"], ["/", "÷", "op"], ["(", "(", "op"], [")", ")", "op"],
-    ["4"], ["5"], ["6"], ["*", "×", "op"], ["x", "x", "op"], ["²", "²", "op k-carre"],
+    ["4"], ["5"], ["6"], ["*", "×", "op"], ["x", LIBELLE_TOUCHE.x, "op k-x"], ["²", "²", "op k-carre"],
     ["1"], ["2"], ["3"], ["-", "−", "op"], ["+", "+", "op"], ["%", "%", "op"],
     ["0"], [",", ","]
   ];
   // Touches propres à la question : « ; » pour plusieurs solutions, autres lettres
-  const extras = q.type === "solutions" ? [";"]
+  // (égalité complète : la lettre de gauche, les autres lettres, puis « = »)
+  const extras = q.type === "solutions" ? [";"].concat(q.touches || [])
+    : q.type === "couple" ? [";"]
     : q.type === "intervalle" ? ["[", "]", ";", "∞", "∪"]
-    : (q.lettres || []).filter(function (l) { return l !== "x"; });
+    : q.egalite ? [q.egalite].concat((q.lettres || []).filter(function (l) { return l !== "x" && l !== q.egalite; }), ["="], q.touches || [])
+    : (q.lettres || []).filter(function (l) { return l !== "x"; }).concat(q.touches || []);
   let html = "";
   if (extras.length) {
     html += '<div class="clavier-extra">' + extras.map(function (k) {
-      return '<button class="op" data-key="' + echapper(k) + '">' + echapper(k) + '</button>';
+      return '<button class="op" data-key="' + echapper(k) + '">' + (LIBELLE_TOUCHE[k] || echapper(k)) + '</button>';
     }).join("") + '</div>';
   }
   html += '<div class="clavier">';
@@ -580,11 +590,20 @@ function taper(touche) {
 }
 
 function detecterErreur(q, r) {
+  if (q.type === "choix") {
+    for (const e of q.erreurs) if (e[0] === r.valeur) return e[1];
+    return null;
+  }
   if (q.type === "solutions") {
     for (const e of q.erreurs) if (Array.isArray(e[0]) && M.memeListe(r.valeurs, e[0])) return e[1];
     if (r.valeurs.length < q.reponse.length) {
       return "Il y a " + q.reponse.length + " solutions : sépare-les par « ; ».";
     }
+    return null;
+  }
+  if (q.type === "couple") {
+    for (const e of q.erreurs) if (M.proche(r.valeurs[0], e[0][0]) && M.proche(r.valeurs[1], e[0][1])) return e[1];
+    if (M.proche(r.valeurs[0], q.reponse[1]) && M.proche(r.valeurs[1], q.reponse[0])) return "Tu as inversé l'abscisse et l'ordonnée : on écrit (x ; y).";
     return null;
   }
   if (q.type === "intervalle") {
@@ -842,7 +861,7 @@ function afficherFiche() {
     '<div class="fiche-panneau" role="dialog" aria-modal="true">' +
       '<div class="fiche-haut"><h2>📘 ' + echapper(r.auto.titre) + '</h2>' +
       '<button class="icone" data-action="fermer-fiche" aria-label="Fermer">✕</button></div>' +
-      '<div class="fiche-contenu">' + r.auto.fiche + '</div>' +
+      '<div class="fiche-contenu">' + italiqueX(r.auto.fiche) + '</div>' +
       '<button class="bouton" data-action="fermer-fiche">J\'ai compris</button>' +
     '</div>';
   el.hidden = false;
@@ -918,6 +937,12 @@ window.addEventListener("pageshow", function (e) {
 document.addEventListener("click", function (e) {
   const touche = e.target.closest("[data-key]");
   if (touche) { taper(touche.dataset.key); return; }
+  const choix = e.target.closest("[data-choix]");
+  if (choix && etat.serie && etat.ecran === "serie") {
+    const q = etat.serie.questions[etat.serie.index];
+    if (!q.corrigee) { q.saisie = choix.dataset.choix; etat.message = ""; afficher(); }
+    return;
+  }
 
   const el = e.target.closest("[data-action]");
   if (!el) return;
@@ -1029,10 +1054,11 @@ document.addEventListener("keydown", function (e) {
     return;
   }
   if (e.key === "Backspace") { e.preventDefault(); taper("del"); return; }
-  const lettres = q.lettres || ["x"];
+  if (q.type === "choix") return;
+  const lettres = (q.lettres || ["x"]).concat(q.egalite ? [q.egalite, "="] : [], q.touches || []);
   let k = e.key === "." ? "," : e.key;
   if (k === "X" && lettres.indexOf("X") < 0) k = "x";
-  if (/^[0-9,+\-*/()%²;\[\]]$/.test(k) || lettres.indexOf(k) >= 0) { e.preventDefault(); taper(k); }
+  if (/^[0-9,+\-*/()%²;\[\]^√]$/.test(k) || lettres.indexOf(k) >= 0) { e.preventDefault(); taper(k); }
 });
 
 

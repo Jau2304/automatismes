@@ -23,7 +23,9 @@ La progression de chaque élève est enregistrée sur son propre téléphone
 | Fichier | Contenu |
 | --- | --- |
 | `outils.js` | Outils communs (tirage des variantes, remplissage des modèles, courbes, intervalles…) |
-| `proportions.js`, `evolutions.js`, `calcul-numerique.js`, `calcul-litteral.js`, `fonctions.js`, `fonctions-affines.js`, `suites.js` | Les automatismes de chaque thème |
+| `proportions.js`, `evolutions.js`, `calcul-numerique.js`, `calcul-litteral.js`, `fonctions.js`, `fonctions-affines.js`, `suites.js` | Les automatismes de la banque, utilisés par la 1re STMG (et en partie par la 1re Spé) |
+| `nombres.js`, `algebre.js`, `second-degre.js`, `suites-ag.js`, `derivation.js` | Les automatismes ajoutés pour la 1re Spé (v0.9) |
+| `ensembles.js`, `arithmetique.js`, `racines.js`, `ensembles-nombres.js`, `reperage.js` | Les automatismes ajoutés pour la Seconde (v0.10), qui utilise aussi des automatismes des autres fichiers |
 | `classes.js` | **Les classes** (1re STMG, 1re Spé maths, 2de) : pour chacune, ses thèmes et les automatismes qu'elle prend dans la banque |
 
 Dans un fichier de thème, chaque automatisme a un `modele` qui contient **tous les textes** :
@@ -70,8 +72,8 @@ ajouter `actif: false,` juste sous sa ligne `id: "…",` (dans le fichier du th�
 
 1. Modifier les fichiers voulus.
 2. Dans **index.html**, changer le numéro de la ligne marquée ★ :
-   `<meta name="version-app" content="0.8">`
-3. Dans **version.json**, mettre le même numéro : `{ "version": "0.8" }`.
+   `<meta name="version-app" content="0.10">`
+3. Dans **version.json**, mettre le même numéro : `{ "version": "0.10" }`.
 4. Envoyer tous les fichiers modifiés **dans un seul commit**
    (Add file → Upload files → Commit changes). Pour le dossier `exercices/`,
    glisser le dossier entier dans la zone d'envoi : GitHub garde son nom.
@@ -85,3 +87,18 @@ Leur progression est conservée.
 - Renommer le dépôt (l'adresse changerait et les élèves perdraient leur progression).
 - Changer `CLE_SAUVEGARDE` dans app.js.
 - Changer l'identifiant (`id`) d'une classe, d'un thème ou d'un automatisme existant.
+
+## Formats de réponse
+
+- **Nombre, fraction, pourcentage** : clavier habituel.
+- **Expression** (touche x en italique, distincte du ×) ; la touche ^ apparaît quand il faut une puissance (2^n).
+- **Égalité complète** : pour les équations de droites et de tangentes (touches y et =)
+  et pour les suites (touches uₙ₊₁, uₙ et =). Si l'élève oublie « y = », on le lui demande
+  sans compter la réponse fausse.
+- **Réponse à choisir** (croissante / décroissante, arithmétique / géométrique, ℕ ℤ 𝔻 ℚ ℝ…) :
+  des boutons remplacent le clavier.
+- **Racines carrées** (touche √) : la valeur exacte simplifiée est exigée (5√2 et pas √50,
+  pas de racine au dénominateur) ; une forme juste mais non simplifiée est signalée sans être comptée fausse.
+- **Coordonnées** : (x ; y), l'ordre est contrôlé.
+- **Ensemble vide** : touche ∅ pour les équations sans solution et les ensembles vides.
+- **Écriture scientifique, produit de facteurs premiers, quotient unique** : la forme est contrôlée.

@@ -97,6 +97,7 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         <p class="piege"><strong>Piège</strong> : 3(5x + 1) n'est pas 15x + 1 : le 3 multiplie aussi le 1.</p>`,
       modele: {
         valeurs: {
+          ir: { role: "identités remarquables (variante 5)", liste: ["(ax + b)², (ax − b)² ou (ax + b)(ax − b)", "a = 1 (3 fois sur 5), 2 ou 3", "b de 1 à 9 (de 1 à 5 si a ≠ 1)"] },
           simple: { role: "k(ax + b) (variantes 1 et 3)", liste: ["k de 2 à 9 (variante 1) ou de −9 à −2 (variante 3)", "a de 1 à 6", "b de −9 à 9, non nul"] },
           x: { role: "x(ax + b) (variante 2)", liste: ["a de 1 à 5", "b de −9 à 9, non nul"] },
           double: { role: "(ax + p)(x + q) (variante 4)", liste: ["a = 1 (deux fois sur trois) ou 2", "p et q de −6 à 6, non nuls"] }
@@ -104,7 +105,8 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         calculs: ["le résultat développé et réduit est calculé"],
         trous: { expr: "l'expression à développer", res: "l'expression développée réduite", k: "le facteur k", kRel: "k entre parenthèses s'il est négatif",
                  ax: "le terme ax", b: "b", bRel: "b entre parenthèses s'il est négatif", kb: "k × b", pRel: "p entre parenthèses", qRel: "q entre parenthèses",
-                 quatre: "les quatre produits écrits à la suite" },
+                 quatre: "les quatre produits écrits à la suite", formule: "l'identité remarquable utilisée", detail: "le développement par la formule",
+                 A: "le terme a de la formule (x, 2x…)", B: "le terme b de la formule", b2: "b²" },
         enonces: ["Développer et réduire : {expr}."],
         reponse: "{res}",
         format: "expression : la forme développée réduite est contrôlée",
@@ -128,7 +130,12 @@ const AUTOS_CALCUL_LITTERAL = (function () {
           { nom: "Double distributivité", cle: "double", niveau: "difficile", poids: 2,
             corrige: "{ax} × x + {ax} × {qRel} + {pRel} × x + {pRel} × {qRel} = {quatre} = <strong>{res}</strong>.",
             astuce: "Chaque terme de la première parenthèse multiplie chaque terme de la seconde : 4 produits, puis on réduit.",
-            erreurs: [{ si: "ax² + pq (produits croisés oubliés)", message: "Il manque les deux produits « croisés » : {ax} × {qRel} et {pRel} × x." }] }
+            erreurs: [{ si: "ax² + pq (produits croisés oubliés)", message: "Il manque les deux produits « croisés » : {ax} × {qRel} et {pRel} × x." }] },
+          { nom: "Identités remarquables", cle: "ir", poids: 2,
+            corrige: "On utilise {formule} : {expr} = {detail} = <strong>{res}</strong>.",
+            astuce: "(a + b)² = a² + 2ab + b² · (a − b)² = a² − 2ab + b² · (a + b)(a − b) = a² − b².",
+            erreurs: [{ si: "a² + b² ou a² − b² (double produit oublié)", message: "Il manque le double produit 2 × {A} × {B} : un carré de somme n'est pas la somme des carrés." },
+                      { si: "signe du dernier terme faux", message: "Attention au signe : {B}² = {b2}, toujours positif ; dans (a + b)(a − b) il devient − {b2}." }] }
         ]
       },
       generer(opts) {
@@ -148,6 +155,24 @@ const AUTOS_CALCUL_LITTERAL = (function () {
           return fabriquer(t.V, opts, { expr: "x(" + affine(a, b) + ")", res: poly(c), ax: coefX(a), bRel: rel(b) }, {
             type: "expression", forme: "developpee", reponseFonction: fonctionPoly(c), erreurs: [fonctionPoly([b, a, 0])]
           });
+        }
+        if (cle === "ir") {
+          const a = choix([1, 1, 1, 2, 3]), b = a === 1 ? entier(1, 9) : entier(1, 5), forme = choix(["plus", "moins", "diff"]);
+          const A = a === 1 ? "x" : a + "x", A2 = a === 1 ? "x²" : "(" + a + "x)²";
+          let expr, c, detail, formule, err1, err2;
+          if (forme === "diff") {
+            expr = "(" + affine(a, b) + ")(" + affine(a, -b) + ")"; c = [-b * b, 0, a * a];
+            detail = A2 + " − " + b + "²"; formule = "(a + b)(a − b) = a² − b²";
+            err1 = null; err2 = fonctionPoly([b * b, 0, a * a]);
+          } else {
+            const s = forme === "plus" ? 1 : -1;
+            expr = "(" + affine(a, s * b) + ")²"; c = [b * b, 2 * a * b * s, a * a];
+            detail = A2 + (s > 0 ? " + " : " − ") + "2 × " + A + " × " + b + " + " + b + "²";
+            formule = s > 0 ? "(a + b)² = a² + 2ab + b²" : "(a − b)² = a² − 2ab + b²";
+            err1 = fonctionPoly([b * b, 0, a * a]); err2 = fonctionPoly([-b * b, 2 * a * b * s, a * a]);
+          }
+          return fabriquer(t.V, opts, { expr: expr, res: poly(c), formule: formule, detail: detail, A: A, B: String(b), b2: String(b * b) },
+            { type: "expression", forme: "developpee", reponseFonction: fonctionPoly(c), erreurs: [err1, err2] });
         }
         const a = choix([1, 1, 2]), p = nz(-6, 6), q = nz(-6, 6), c = [p * q, a * q + p, a];
         return fabriquer(t.V, opts, { expr: "(" + affine(a, p) + ")(" + affine(1, q) + ")", res: poly(c), ax: coefX(a), pRel: rel(p), qRel: rel(q),
@@ -175,10 +200,13 @@ const AUTOS_CALCUL_LITTERAL = (function () {
       modele: {
         valeurs: {
           k: { role: "facteur commun numérique", liste: ["k de 2 à 7"] },
+          ir: { role: "identités remarquables (variante 3)", liste: ["a²x² − b² (2 fois sur 4), a²x² + 2abx + b², a²x² − 2abx + b²", "a = 1 (3 fois sur 5), 2 ou 3 ; b de 1 à 9 (1 à 5 si a ≠ 1), a et b sans diviseur commun"] },
+          parenthese: { role: "facteur commun entre parenthèses (variante 4)", liste: ["(x + p)(x + q) + k(x + p), p, q, k de −6 à 6 non nuls, q + k ≠ 0"] },
           parenthese: { role: "ax + b dans la parenthèse", liste: ["a de 1 à 5", "b de −9 à 9, non nul", "a et b sans diviseur commun (pour que le facteur soit le plus grand)"] }
         },
         calculs: ["l'expression de l'énoncé est le développement de la forme factorisée"],
         trous: { expr: "l'expression à factoriser", facto: "la forme factorisée", k: "facteur commun", t1: "premier terme", t2: "second terme",
+                 formule: "l'identité reconnue", detail: "l'expression écrite sous la forme de l'identité", fc: "le facteur commun", f2: "l'autre facteur du premier produit", op: "+ ou −",
                  ax: "ax", babs: "|b|", t2abs: "|k × b|", kb: "k × b", t1x: "le premier terme écrit (coefficient)x × x", t2x: "le second terme écrit b × x" },
         reponse: "{facto}",
         format: "expression : la forme factorisée est contrôlée ; une factorisation incomplète (on peut encore factoriser) est signalée sans être comptée fausse",
@@ -192,6 +220,17 @@ const AUTOS_CALCUL_LITTERAL = (function () {
             enonces: ["Factoriser : {expr}."],
             corrige: "Facteur commun : x (car {t1x} et {t2x}). Donc {expr} = <strong>{facto}</strong>.",
             erreurs: [] },
+          { nom: "Identités remarquables", cle: "ir", poids: 2,
+            enonces: ["Factoriser : {expr}."],
+            corrige: "On reconnaît {formule} : {expr} = {detail} = <strong>{facto}</strong>.",
+            astuce: "a² − b² = (a − b)(a + b) · a² + 2ab + b² = (a + b)² · a² − 2ab + b² = (a − b)².",
+            erreurs: [{ si: "(a − b)² au lieu de (a − b)(a + b)", message: "a² − b² se factorise en (a − b)(a + b), pas en (a − b)²." },
+                      { si: "signe dans la parenthèse faux", message: "Regarde le signe du double produit : il donne le signe dans la parenthèse." }] },
+          { nom: "Facteur commun entre parenthèses", cle: "parenthese", niveau: "difficile",
+            enonces: ["Factoriser : {expr}."],
+            corrige: "Le facteur commun est ({fc}) : {expr} = ({fc})[({f2}) {op} {k}] = <strong>{facto}</strong>.",
+            astuce: "Le facteur commun peut être une parenthèse entière : on l'écrit une fois devant, puis on met entre crochets ce qui reste.",
+            erreurs: [] },
           { nom: "Facteur kx : kax² + kbx", cle: "kx", niveau: "difficile",
             enonces: ["Factoriser le plus possible : {expr}."],
             corrige: "Facteur commun : {k}x (le nombre {k} et la lettre x sont dans les deux termes). Donc {expr} = <strong>{facto}</strong>.",
@@ -201,6 +240,33 @@ const AUTOS_CALCUL_LITTERAL = (function () {
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), cle = t.V.cle;
+        if (cle === "ir") {
+          const a = choix([1, 1, 1, 2, 3]), forme = choix(["diff", "diff", "plus", "moins"]);
+          let b; do { b = a === 1 ? entier(1, 9) : entier(1, 5); } while (pgcd(a, b) !== 1);
+          const A = a === 1 ? "x" : a + "x", A2 = a === 1 ? "x²" : "(" + a + "x)²";
+          let c, facto, formule, detail, e1, e2;
+          if (forme === "diff") {
+            c = [-b * b, 0, a * a]; facto = "(" + affine(a, -b) + ")(" + affine(a, b) + ")"; formule = "a² − b²"; detail = A2 + " − " + b + "²";
+            e1 = fonctionPoly([b * b, -2 * a * b, a * a]); e2 = null;
+          } else {
+            const sg = forme === "plus" ? 1 : -1;
+            c = [b * b, 2 * a * b * sg, a * a]; facto = "(" + affine(a, sg * b) + ")²";
+            formule = sg > 0 ? "a² + 2ab + b²" : "a² − 2ab + b²";
+            detail = A2 + (sg > 0 ? " + " : " − ") + "2 × " + A + " × " + b + " + " + b + "²";
+            e1 = null; e2 = fonctionPoly([b * b, -2 * a * b * sg, a * a]);
+          }
+          return fabriquer(t.V, opts, { expr: poly(c), facto: facto, formule: formule, detail: detail },
+            { type: "expression", forme: "factorisee", reponseFonction: fonctionPoly(c), erreurs: [e1, e2] });
+        }
+        if (cle === "parenthese") {
+          const p = nz(-6, 6), q = nz(-6, 6), k = nz(-6, 6);
+          if (q + k === 0) return this.generer(opts);
+          const fc = affine(1, p), f2 = affine(1, q);
+          const expr = "(" + fc + ")(" + f2 + ") " + (k > 0 ? "+ " + k : "− " + (-k)) + "(" + fc + ")";
+          const c = [p * (q + k), p + q + k, 1];
+          return fabriquer(t.V, opts, { expr: expr, fc: fc, f2: f2, op: k > 0 ? "+" : "−", k: String(Math.abs(k)), facto: "(" + fc + ")(" + affine(1, q + k) + ")" },
+            { type: "expression", forme: "factorisee", reponseFonction: fonctionPoly(c), erreurs: [] });
+        }
         let k, a, b;
         do { k = entier(2, 7); a = entier(1, 5); b = nz(-9, 9); } while (pgcd(a, b) !== 1);
         if (cle === "k") {

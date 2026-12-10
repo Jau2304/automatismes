@@ -84,6 +84,9 @@ const M = (function () {
      valeur de chaque lettre, ou lève une erreur si la saisie est
      mal écrite. */
 
+  // Lettres spéciales de la saisie : U = uₙ₊₁, u = uₙ (suites)
+  const NOM_LETTRE = { U: "uₙ₊₁", u: "uₙ" };
+
   function normaliser(s) {
     return String(s).replace(/\s+/g, "")
       .replace(/[×·]/g, "*")
@@ -114,7 +117,7 @@ const M = (function () {
         i++;
         continue;
       }
-      if ("+-*/()^%²".indexOf(c) >= 0) { t.push({ k: c }); i++; continue; }
+      if ("+-*/()^%²√".indexOf(c) >= 0) { t.push({ k: c }); i++; continue; }
       throw new Error("caractère");
     }
     return t;
@@ -144,7 +147,7 @@ const M = (function () {
           const a = g, d = unaire();
           g = k === "*" ? function (e) { return a(e) * d(e); }
                         : function (e) { return a(e) / d(e); };
-        } else if (k === "n" || k === "v" || k === "(") {   // multiplication implicite
+        } else if (k === "n" || k === "v" || k === "(" || k === "√") {   // multiplication implicite
           const a = g, d = puissance();
           g = function (e) { return a(e) * d(e); };
         } else break;
@@ -179,6 +182,7 @@ const M = (function () {
       if (!tok) throw new Error("incomplet");
       if (tok.k === "n") { const v = tok.v; return function () { return v; }; }
       if (tok.k === "v") { const nom = tok.nom; return function (e) { return e[nom]; }; }
+      if (tok.k === "√") { const a = primaire(); return function (e) { return Math.sqrt(a(e)); }; }
       if (tok.k === "(") {
         const e = expr();
         if (voir() !== ")") throw new Error("parenthèse");
@@ -255,6 +259,48 @@ const M = (function () {
         if (degres[d]) return msg;
         degres[d] = true;
       }
+      return null;
+    }
+    if (forme === "racine") {
+      if (/√\(/.test(s)) return "C'est égal, mais la racine n'est pas simplifiée.";
+      const racines = s.match(/√(\d+)/g) || [];
+      for (const r of racines) {
+        const n = Number(r.slice(1));
+        if (n < 2) return "C'est égal, mais √" + n + " se simplifie.";
+        for (let k = 2; k * k <= n; k++) if (n % (k * k) === 0) return "C'est égal, mais pas encore simplifié : on peut sortir " + k + "² = " + k * k + " de √" + n + ".";
+      }
+      if (/\/[^+-]*√/.test(s) || /\/\([^)]*√/.test(s)) return "C'est égal, mais il reste une racine au dénominateur.";
+      return null;
+    }
+    if (forme === "scientifique") {
+      const m = /^-?(\d+(?:\.\d+)?)(?:\*10\^\(?-?\d+\)?)?$/.exec(s) || (/^-?10\^\(?-?\d+\)?$/.test(s) ? [s, "1"] : null);
+      if (!m) return "C'est égal, mais ce n'est pas l'écriture scientifique a × 10^n.";
+      const a = parseFloat(m[1]);
+      if (a < 1 || a >= 10) return "C'est égal, mais en écriture scientifique on doit avoir 1 ≤ a < 10.";
+      return null;
+    }
+    if (forme === "premiers") {
+      const msg = "C'est égal, mais ce n'est pas encore un produit de facteurs premiers.";
+      for (const part of s.split("*")) {
+        const m = /^(\d+)(?:\^\(?\d+\)?|²)?$/.exec(part);
+        if (!m) return msg;
+        const n = Number(m[1]);
+        if (n < 2) return msg;
+        for (let k = 2; k * k <= n; k++) if (n % k === 0) return "C'est égal, mais " + n + " n'est pas premier : décompose-le encore.";
+      }
+      return null;
+    }
+    if (forme === "quotient" || forme === "sansquotient") {
+      let prof = 0, barres = 0, plusMoins = false;
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (c === "(") prof++;
+        else if (c === ")") prof--;
+        else if (prof === 0 && c === "/") barres++;
+        else if (prof === 0 && (c === "+" || c === "-") && i > 0) plusMoins = true;
+      }
+      if (forme === "sansquotient") return s.indexOf("/") >= 0 ? "C'est égal, mais on peut encore simplifier ce quotient." : null;
+      if (barres !== 1 || plusMoins) return "C'est égal, mais écris le résultat sous la forme d'un seul quotient.";
       return null;
     }
     if (forme === "factorisee") {
@@ -400,12 +446,26 @@ const M = (function () {
     const lettres = q.lettres || ["x"];
 
     if (q.type === "solutions") {
-      const parties = s.split(";").filter(function (x) { return x !== ""; });
+      if (s === "∅") return { valide: true, ok: q.reponse.length === 0, valeurs: [] };
+      const parties = s.replace(/[{}]/g, "").split(";").filter(function (x) { return x !== ""; });
       const valeurs = parties.map(function (x) { return lireNombreSimple(x, true); });
       if (!parties.length || valeurs.some(function (v) { return v === null; })) {
         return { valide: false, message: "Écris chaque solution (un nombre ou une fraction), séparées par « ; »." };
       }
       return { valide: true, ok: memeListe(valeurs, q.reponse), valeurs: valeurs };
+    }
+
+    if (q.type === "choix") {
+      if (q.choix.indexOf(brut) < 0) return { valide: false, message: "Choisis une des réponses proposées." };
+      return { valide: true, ok: brut === q.reponse, valeur: brut };
+    }
+
+    if (q.type === "couple") {
+      const m = /^\(?([^;()]+);([^;()]+)\)?$/.exec(s);
+      if (!m) return { valide: false, message: "Écris les coordonnées sous la forme (x ; y)." };
+      const a = lireNombreSimple(m[1], true), b = lireNombreSimple(m[2], true);
+      if (a === null || b === null) return { valide: false, message: "Les coordonnées doivent être des nombres (ou des fractions)." };
+      return { valide: true, ok: proche(a, q.reponse[0]) && proche(b, q.reponse[1]), valeurs: [a, b] };
     }
 
     if (q.type === "intervalle") {
@@ -415,17 +475,41 @@ const M = (function () {
     }
 
     if (q.type === "expression") {
+      let e = s;
+      // Réponse attendue sous forme d'égalité complète (« y = … », « uₙ₊₁ = … »)
+      if (q.egalite) {
+        const g0 = NOM_LETTRE[q.egalite] || q.egalite;
+        const parties = s.split("=");
+        if (parties.length === 1) {
+          return { valide: false, message: "Écris l'égalité complète, en commençant par « " + g0 + " = »." };
+        }
+        if (parties.length > 2) return { valide: false, message: "Il ne faut qu'un seul signe = dans ta réponse." };
+        let gauche = parties[0], droite = parties[1];
+        if (droite === q.egalite && gauche !== q.egalite) { droite = gauche; gauche = q.egalite; }
+        if (gauche !== q.egalite) return { valide: false, message: "À gauche du signe =, on attend " + g0 + "." };
+        if (!droite) return { valide: false, message: "Complète ce qui suit le signe =." };
+        e = droite;
+      } else if (s.indexOf("=") >= 0) {
+        return { valide: false, message: "Écris seulement l'expression, sans signe =." };
+      }
       let f;
-      try { f = analyser(s, lettres); }
-      catch (e) {
-        if (e.message === "lettre") {
-          return { valide: false, message: "Utilise seulement " + (lettres.length > 1 ? "les lettres " : "la lettre ") + lettres.join(", ") + "." };
+      try { f = analyser(e, lettres); }
+      catch (err) {
+        if (err.message === "lettre" && !lettres.length) {
+          return { valide: false, message: "La réponse ne contient pas de lettre." };
+        }
+        if (err.message === "lettre") {
+          return { valide: false, message: "Utilise seulement " + (lettres.length > 1 ? "les lettres " : "la lettre ") +
+            lettres.map(function (l) { return NOM_LETTRE[l] || l; }).join(", ") + (q.egalite ? " après le signe =" : "") + "." };
         }
         return { valide: false, message: "Ta réponse est incomplète ou mal écrite. Vérifie-la." };
       }
       const ok = memeFonction(f, q.reponseFonction, lettres);
+      if (ok && q.avecRacine && e.indexOf("√") < 0) {
+        return { valide: false, message: "Donne la valeur exacte, avec √ (pas une valeur approchée)." };
+      }
       if (ok && q.forme) {
-        const pb = controleForme(s, q.forme);
+        const pb = controleForme(e, q.forme);
         if (pb) return { valide: false, message: pb };
       }
       return { valide: true, ok: ok, fonction: f };
@@ -472,6 +556,8 @@ const M = (function () {
       }
       return { valide: false, message: s.indexOf("%") >= 0 ? "La réponse attendue est un nombre, sans %." : SANS_CALCUL };
     }
+    // marge : réponse approchée acceptée (ordres de grandeur), en proportion de la valeur exacte
+    if (q.marge) return { valide: true, ok: Math.abs(v - q.reponse) <= q.marge * Math.abs(q.reponse), valeur: v };
     return { valide: true, ok: proche(v, q.reponse), valeur: v };
   }
 

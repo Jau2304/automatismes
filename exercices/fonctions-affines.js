@@ -152,8 +152,8 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         variantes: [
           { nom: "Équation réduite", cle: "equation", poids: 2,
             enonces: ["On a tracé ci-dessous une droite d d'équation y = ax + b. Donner son équation réduite."],
-            consigne: "Écris seulement ax + b (sans « y = »).", reponse: "{eq}",
-            corrige: "La droite coupe l'axe des ordonnées au point (0 ; {b}), donc b = {b}. En partant de ce point, quand x augmente de {pas}, y {sens} de {dy}, donc a = {calculA}{a}. Donc y = <strong>{eq}</strong>.",
+            reponse: "y = {eq}",
+            corrige: "La droite coupe l'axe des ordonnées au point (0 ; {b}), donc b = {b}. En partant de ce point, quand x augmente de {pas}, y {sens} de {dy}, donc a = {calculA}{a}. Donc <strong>y = {eq}</strong>.",
             erreurs: [{ si: "a et b inversés", message: "Tu as inversé a et b : b se lit sur l'axe des ordonnées, a est la pente." },
                       { si: "signe de a faux", message: "Attention au signe de a : la droite {monte}." }] },
           { nom: "Coefficient directeur a", cle: "a",
@@ -177,7 +177,7 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         const vals = { b: nombre(b), a: nombre(a), pas: String(pas), sens: a > 0 ? "augmente" : "diminue", dy: nombre(Math.abs(a * pas)),
                        calculA: pas > 1 ? nombre(a * pas) + " ÷ " + pas + " = " : "", eq: poly([b, a, 0]), monte: a > 0 ? "monte" : "descend" };
         if (v === "equation") return fabriquer(t.V, opts, vals, Object.assign(d, {
-          type: "expression", lettres: ["x"], reponseFonction: fonctionPoly([b, a, 0]), erreurs: [fonctionPoly([a, b, 0]), fonctionPoly([b, -a, 0])] }));
+          type: "expression", lettres: ["x"], egalite: "y", reponseFonction: fonctionPoly([b, a, 0]), erreurs: [fonctionPoly([a, b, 0]), fonctionPoly([b, -a, 0])] }));
         return fabriquer(t.V, opts, vals, Object.assign(d, { type: "nombre", reponse: v === "a" ? a : b, erreurs: v === "a" ? [-a, b] : [a, -b] }));
       }
     },
@@ -243,9 +243,8 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         trous: { xa: "x_A", ya: "y_A", xb: "x_B", yb: "y_B", fracA: "le calcul de a", a: "a", aRel: "a entre parenthèses", xaRel: "x_A entre parenthèses", xbRel: "x_B entre parenthèses",
                  b: "b", plusB: "« + b » ou « − |b| »", eq: "l'équation réduite" },
         enonces: ["Déterminer l'équation réduite de la droite (AB), avec A({xa} ; {ya}) et B({xb} ; {yb})."],
-        consigne: "Écris seulement ax + b (sans « y = »).",
-        reponse: "{eq}",
-        corrige: "1. a = {fracA} = {a}.<br>2. b = y<sub>A</sub> − a × x<sub>A</sub> = {ya} − {aRel} × {xaRel} = {b}.<br>Donc y = <strong>{eq}</strong>.",
+        reponse: "y = {eq}",
+        corrige: "1. a = {fracA} = {a}.<br>2. b = y<sub>A</sub> − a × x<sub>A</sub> = {ya} − {aRel} × {xaRel} = {b}.<br>Donc <strong>y = {eq}</strong>.",
         astuce: "Vérifie avec B : {a} × {xbRel}{plusB} = {yb}.",
         erreurs: [{ si: "a juste, b = y_A + a × x_A", message: "Le coefficient a est juste, mais b = y<sub>A</sub> − a × x<sub>A</sub>." },
                   { si: "−a", message: "Attention au signe du coefficient directeur." },
@@ -266,7 +265,7 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         return fabriquer(t.V, opts, {
           xa: nombre(xa), ya: nombre(ya), xb: nombre(xb), yb: nombre(yb), a: nombre(a), aRel: rel(a), xaRel: rel(xa), xbRel: rel(xb), b: nombre(b), plusB: plusB(b),
           fracA: F(nombre(yb) + " − " + rel(ya), nombre(xb) + " − " + rel(xa)) + " = " + F(nombre(yb - ya), nombre(xb - xa)), eq: poly([b, a, 0])
-        }, { type: "expression", lettres: ["x"], reponseFonction: fonctionPoly([b, a, 0]),
+        }, { type: "expression", lettres: ["x"], egalite: "y", reponseFonction: fonctionPoly([b, a, 0]),
              erreurs: [fonctionPoly([ya + a * xa, a, 0]), fonctionPoly([b, -a, 0]), fonctionPoly([ya - xa / a, 1 / a, 0])] });
       }
     },
@@ -363,6 +362,74 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
           sol: M.texteIntervalles(sol).replace(nombre(z), zT), large: op.length === 2 ? "large" : "stricte", crochet: op.length === 2 ? "fermé" : "ouvert",
           explErr: a < 0 ? "a est négatif, l'ordre est inversé." : "regarde le signe de a."
         }, { type: "intervalle", reponse: sol, erreurs: [ensembleSigne(xs, sp, ss, complement(op))] });
+      }
+    },
+    /* ---------- 8. Reconnaître une droite d'après son équation ---------- */
+    {
+      id: "aff-quelle-droite",
+      titre: "Reconnaître une droite d'après son équation",
+      fiche: `
+        <p>Pour reconnaître la droite d'équation y = ax + b :</p>
+        <p class="exemple">1. <strong>b</strong> : elle coupe l'axe des ordonnées au point (0 ; b) ;<br>
+          2. <strong>a</strong> : en avançant de 1 vers la droite, elle monte de a (si a &gt; 0) ou descend de |a| (si a &lt; 0).</p>
+        <p class="exemple"><strong>Exemple</strong> : y = −2x + 3 passe par (0 ; 3), puis (1 ; 1) : elle descend.</p>
+        <p><strong>Avec un point et le coefficient directeur</strong> : on place le point, puis on avance de 1 et on monte de a.</p>
+        <p class="piege"><strong>Piège</strong> : deux droites qui coupent l'axe au même point se distinguent par leur pente ; deux droites parallèles, par leur ordonnée à l'origine.</p>`,
+      modele: {
+        valeurs: {
+          droites: { role: "les trois droites", liste: ["y = ax + b, a parmi −3, −2, −1, −0,5, 0,5, 1, 2, 3 et b de −3 à 3", "variante 1 : trois pentes et trois ordonnées à l'origine différentes", "variante 2 : même ordonnée à l'origine ou droites parallèles", "variante 3 : la droite est donnée par un point à coordonnées entières et son coefficient directeur"] }
+        },
+        calculs: ["l'une des trois droites est celle de l'énoncé"],
+        trous: { eq: "l'équation", n: "le numéro de la bonne droite", a: "a", b: "b", point: "le point donné", explic: "comment la reconnaître" },
+        reponse: "{n}",
+        consigne: "Réponds par le numéro de la droite (1, 2 ou 3).",
+        corrige: "{explic} : c'est la droite <strong>d<sub>{n}</sub></strong>.",
+        erreurs: [{ si: "la droite de pente opposée", message: "Cette droite a la bonne ordonnée à l'origine, mais pas le bon sens : vérifie le signe de a." },
+                  { si: "la droite parallèle", message: "Cette droite a la bonne pente, mais elle ne coupe pas l'axe des ordonnées au bon endroit." }],
+        variantes: [
+          { nom: "Trois droites bien différentes", cle: "differentes", niveau: "facile", poids: 2,
+            enonces: ["Parmi les droites tracées ci-dessous, laquelle a pour équation y = {eq} ?"] },
+          { nom: "Droites proches (même b ou parallèles)", cle: "proches", niveau: "difficile",
+            enonces: ["Parmi les droites tracées ci-dessous, laquelle a pour équation y = {eq} ?"] },
+          { nom: "Un point et le coefficient directeur", cle: "point", niveau: "difficile",
+            enonces: ["Parmi les droites tracées ci-dessous, laquelle passe par le point {point} et a pour coefficient directeur {a} ?"] }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        const PENTES = [-3, -2, -1, -0.5, 0.5, 1, 2, 3];
+        for (let essai = 0; essai < 200; essai++) {
+          const bonne = { a: choix(PENTES), b: entier(-3, 3) };
+          let autres;
+          if (v === "proches") {
+            const opp = { a: -bonne.a, b: bonne.b };
+            let par; do { par = { a: bonne.a, b: entier(-3, 3) }; } while (par.b === bonne.b);
+            autres = [opp, par];
+          } else {
+            autres = [];
+            while (autres.length < 2) {
+              const d = { a: choix(PENTES), b: entier(-3, 3) };
+              if ([bonne].concat(autres).some(function (e) { return e.a === d.a || e.b === d.b; })) continue;
+              autres.push(d);
+            }
+          }
+          const liste = M.melanger([bonne].concat(autres));
+          const n = liste.indexOf(bonne) + 1;
+          const nom = function (i) { return '<tspan font-style="italic">d</tspan><tspan font-size="9" dy="3">' + i + '</tspan>'; };
+          const g = { x: [-5, 5], y: [-5, 5], droites: liste.map(function (d, i) { return { a: d.a, b: d.b, nom: nom(i + 1) }; }) };
+          let px = 0;
+          if (v === "point") { px = choix([-2, -1, 1, 2]); if (!Number.isInteger(bonne.a * px)) px *= 2; }
+          const py = bonne.a * px + bonne.b;
+          if (Math.abs(py) > 4) continue;
+          const idx = function (pred) { const k = liste.findIndex(pred); return k < 0 ? null : k + 1; };
+          const explic = v === "point"
+            ? "On place le point (" + nombre(px) + " ; " + nombre(py) + "), puis on avance de " + (Number.isInteger(bonne.a) ? "1 : on " + (bonne.a > 0 ? "monte" : "descend") + " de " + nombre(Math.abs(bonne.a)) : "2 : on " + (bonne.a > 0 ? "monte" : "descend") + " de " + nombre(Math.abs(2 * bonne.a)))
+            : "Elle coupe l'axe des ordonnées en " + nombre(bonne.b) + " et elle " + (bonne.a > 0 ? "monte" : "descend") + " de " + nombre(Math.abs(bonne.a)) + " quand x augmente de 1";
+          return fabriquer(t.V, opts, { eq: poly([bonne.b, bonne.a, 0]), n: String(n), a: nombre(bonne.a), b: nombre(bonne.b), point: "(" + nombre(px) + " ; " + nombre(py) + ")", explic: explic },
+            { graphique: g, type: "nombre", reponse: n,
+              erreurs: [idx(function (d) { return d.a === -bonne.a && d.b === bonne.b; }), idx(function (d) { return d.a === bonne.a && d.b !== bonne.b; })] });
+        }
       }
     }
   ];

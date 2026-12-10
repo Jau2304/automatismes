@@ -552,3 +552,28 @@ input[type="text"] + label { margin-top: 16px; }
   border-radius: 8px;
 }
 body.avec-maj main { padding-bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 90px); }
+
+/* La variable x : italique, police à empattements (différente du signe ×) */
+.vx { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", "Noto Serif", Georgia, serif; font-style: italic; font-size: 1.12em; line-height: 1; }
+.clavier .k-x .vx { font-size: 1.3em; }
+.clavier-extra sub { font-size: .7em; }
+
+/* Réponse à choisir */
+.choix-reponse { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.choix-reponse .choix {
+  font: inherit; font-size: 1.05rem; padding: 14px; border-radius: 12px; cursor: pointer;
+  border: 2px solid #c9d2de; background: #fff; color: var(--texte);
+}
+.choix-reponse .choix.choisi { border-color: var(--bleu); background: var(--bleu-clair); font-weight: 600; }
+.clavier .k-valider.seul { grid-column: 1 / -1; }
+.explication + .tableau { margin-top: 10px; }
+
+/* Tableau dans une fiche */
+.fiche-tableau { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 6px 0 12px; }
+.fiche-tableau th, .fiche-tableau td { border: 1px solid var(--gris-clair); padding: 6px; text-align: center; vertical-align: middle; }
+.fiche-tableau th { background: var(--bleu-clair); color: var(--bleu); }
+.fiche-tableau td:first-child { font-weight: 600; text-align: left; }
+
+.choix-reponse.court { flex-direction: row; flex-wrap: wrap; }
+.choix-reponse.court .choix { flex: 1 1 0; min-width: 52px; font-size: 1.25rem; font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; }
+.graphique.venn { max-height: 32vh; }

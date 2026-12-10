@@ -6,7 +6,7 @@
   <title>Automatismes</title>
 
   <!-- ★ VERSION : à changer à chaque mise à jour, avec le même numéro dans version.json -->
-  <meta name="version-app" content="0.8">
+  <meta name="version-app" content="0.10">
 
   <!-- Installation sur l'écran d'accueil -->
   <link rel="manifest" href="manifest.json">
@@ -44,7 +44,7 @@
     (function () {
       var v = document.querySelector('meta[name="version-app"]').content;
       [
-        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/classes.js", "rendu.js", "app.js"].forEach(function (f) {
+        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/nombres.js", "exercices/algebre.js", "exercices/second-degre.js", "exercices/suites-ag.js", "exercices/derivation.js", "exercices/ensembles.js", "exercices/arithmetique.js", "exercices/racines.js", "exercices/ensembles-nombres.js", "exercices/reperage.js", "exercices/classes.js", "rendu.js", "app.js"].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + v + '"><\/script>');
       });
     })();
