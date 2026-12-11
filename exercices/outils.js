@@ -360,6 +360,9 @@ const OUTILS = (function () {
     const q = {};
     Object.keys(d).forEach(function (k) { if (k !== "erreurs" && k !== "astuce") q[k] = d[k]; });
     q.enonce = remplir(V.enonces[i], v);
+    // la variante (type d'exercice) : unité des statistiques
+    q.variante = V.cle || "base";
+    q.varianteNom = V.nom || "";
     q.reponseAffichee = remplir(V.reponse, v);
     q.explication = remplir(V.corrige, v);
     if (V.consigne) q.consigne = remplir(V.consigne, v);

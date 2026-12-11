@@ -10,6 +10,7 @@ La progression de chaque élève est enregistrée sur son propre téléphone
 | --- | --- |
 | `index.html` | Page de l'app (contient le numéro de version) |
 | `exercices/` | **Le contenu**, un fichier par thème (voir ci-dessous) |
+| `config.js` | **Vos réglages** : lien du formulaire de signalement, message de nouveautés |
 | `rendu.js` | Mise en page d'une question (énoncé, graphique, tableau, corrigé), commune à l'app et à la page de relecture |
 | `relecture.html` | Page de relecture pour le professeur (non reliée à l'app des élèves) |
 | `app.js` | Fonctionnement : écrans, séries, sauvegarde, stats, mises à jour |
@@ -72,8 +73,8 @@ ajouter `actif: false,` juste sous sa ligne `id: "…",` (dans le fichier du th�
 
 1. Modifier les fichiers voulus.
 2. Dans **index.html**, changer le numéro de la ligne marquée ★ :
-   `<meta name="version-app" content="0.10">`
-3. Dans **version.json**, mettre le même numéro : `{ "version": "0.10" }`.
+   `<meta name="version-app" content="0.11">`
+3. Dans **version.json**, mettre le même numéro : `{ "version": "0.11" }`.
 4. Envoyer tous les fichiers modifiés **dans un seul commit**
    (Add file → Upload files → Commit changes). Pour le dossier `exercices/`,
    glisser le dossier entier dans la zone d'envoi : GitHub garde son nom.
@@ -86,7 +87,8 @@ Leur progression est conservée.
 
 - Renommer le dépôt (l'adresse changerait et les élèves perdraient leur progression).
 - Changer `CLE_SAUVEGARDE` dans app.js.
-- Changer l'identifiant (`id`) d'une classe, d'un thème ou d'un automatisme existant.
+- Changer l'identifiant (`id`) d'une classe, d'un thème ou d'un automatisme existant
+  (sauf en le déclarant dans `RENOMMAGES`, voir plus bas), ou le nom de code (`cle`) d'une variante.
 
 ## Formats de réponse
 
@@ -102,3 +104,43 @@ Leur progression est conservée.
 - **Coordonnées** : (x ; y), l'ordre est contrôlé.
 - **Ensemble vide** : touche ∅ pour les équations sans solution et les ensembles vides.
 - **Écriture scientifique, produit de facteurs premiers, quotient unique** : la forme est contrôlée.
+
+## Version de test (avant de publier)
+
+1. Un second dépôt GitHub dont le nom **finit par `-test`** (par exemple `automatismes-test`),
+   publié avec GitHub Pages comme le premier. Son adresse : `https://VOTRE-NOM.github.io/automatismes-test/`.
+2. On y dépose exactement les mêmes fichiers. L'app reconnaît seule qu'elle est la version
+   de test : bandeau rouge « VERSION DE TEST », et sauvegarde séparée (elle ne touche jamais
+   à celle de la vraie app sur le même téléphone).
+3. Quand tout va bien, on dépose les mêmes fichiers dans le dépôt officiel.
+
+## Signalements des élèves
+
+Le bouton « ⚠️ Signaler un problème » (sous chaque correction) envoie, sans le pseudo :
+version, classe, automatisme, variante, énoncé, réponse de l'élève, réponse attendue, commentaire.
+Ils arrivent dans le formulaire Google, et dans le tableur qui lui est associé.
+
+Mise en place (une seule fois) : créer le formulaire (8 questions « Paragraphe » dans cet ordre :
+Version, Classe, Automatisme, Variante, Énoncé, Réponse de l'élève, Réponse attendue, Commentaire ;
+ne pas collecter les adresses e-mail), puis **⋮ → Obtenir le lien prérempli**, remplir les champs
+avec 1, 2… 8, copier le lien et le coller dans `config.js` (ligne `SIGNALEMENT`).
+⚠ Ne jamais mettre dans le code le lien de partage du tableur : il donnerait accès aux réponses.
+
+## Message de nouveautés
+
+Dans `config.js`, ajouter `{ version: "0.12", texte: "…" }` dans `NOUVEAUTES` avant de publier
+la version 0.12. Chaque élève le voit une fois, au premier lancement après la mise à jour.
+
+## Statistiques
+
+Les réponses sont comptées **par variante** (type d'exercice) : nombre de réponses, réponses justes,
+et les 10 dernières. Les stats d'un automatisme et d'un thème sont recalculées à partir de là :
+on peut donc déplacer un automatisme d'un thème à l'autre sans rien perdre.
+- Renommer l'id d'un automatisme : l'ajouter dans `RENOMMAGES` (`exercices/classes.js`).
+- Remettre à zéro les stats d'un automatisme : ajouter `reinit: 1` dans sa définition (puis 2, 3…).
+
+## Série mélangée
+
+Dans chaque thème, l'élève peut retirer le thème entier ou certains automatismes de sa série
+mélangée (interrupteurs). C'est propre à chaque élève et à chaque classe. Les réglages
+`visible` et `serieBac` du professeur restent prioritaires.

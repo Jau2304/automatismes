@@ -10,8 +10,12 @@ const VERSION_APP =
 
 // Nom de la sauvegarde dans la mémoire du téléphone. NE JAMAIS CHANGER.
 const CLE_SAUVEGARDE = "automatismes-stmg";
+// Version de test : dépôt dont le nom finit par « -test » (ou adresse avec ?test).
+// Elle a sa propre sauvegarde, pour ne jamais toucher à celle de la vraie app.
+const ESSAI = /-test(\/|$)/.test(location.pathname) || /[?&]test\b/.test(location.search);
+const CLE = CLE_SAUVEGARDE + (ESSAI ? "-test" : "");
 // Version du FORMAT de la sauvegarde (voir migrer()).
-const FORMAT_SAUVEGARDE = 2;
+const FORMAT_SAUVEGARDE = 3;
 
 const NB_QUESTIONS_THEME = 10;
 const NB_QUESTIONS_AUTO = 3;
@@ -19,7 +23,7 @@ const NB_QUESTIONS_BAC = 10;
 const CLASSE_PAR_DEFAUT = "1stmg";   // classe des profils créés avant la v0.8
 const MAX_HISTORIQUE = 500;   // réponses gardées pour les stats (par classe)
 const MAX_SERIES = 200;       // séries gardées pour les stats (par classe)
-const NB_STATS_THEME = 20;    // réussite calculée sur les 20 dernières réponses
+const NB_RECENTES = 10;       // pour chaque variante, on garde les 10 dernières réponses
 
 
 /* ============================================================
@@ -38,7 +42,7 @@ function stockageDisponible() {
 
 function lireSauvegarde() {
   try {
-    const texte = localStorage.getItem(CLE_SAUVEGARDE);
+    const texte = localStorage.getItem(CLE);
     if (!texte) return null;
     return migrer(JSON.parse(texte));
   } catch (e) { return null; }
@@ -46,13 +50,13 @@ function lireSauvegarde() {
 
 function ecrireSauvegarde() {
   try {
-    localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify(donnees));
+    localStorage.setItem(CLE, JSON.stringify(donnees));
     return true;
   } catch (e) { return false; }
 }
 
 function effacerSauvegarde() {
-  try { localStorage.removeItem(CLE_SAUVEGARDE); } catch (e) { /* rien */ }
+  try { localStorage.removeItem(CLE); } catch (e) { /* rien */ }
 }
 
 // Convertit une ancienne sauvegarde au format actuel et complète
@@ -75,6 +79,20 @@ function migrer(d) {
     delete d.series;
   }
   progressionDe(d, d.profil.classe);
+  // Automatismes renommés (voir RENOMMAGES dans exercices/classes.js) : leurs stats suivent
+  Object.keys(d.classes).forEach(function (c) {
+    const st = d.classes[c].stats;
+    Object.keys(RENOMMAGES).forEach(function (ancien) {
+      if (!st[ancien]) return;
+      const nouveau = RENOMMAGES[ancien];
+      if (!st[nouveau]) st[nouveau] = st[ancien];
+      else Object.keys(st[ancien].v).forEach(function (cle) {
+        const a = st[ancien].v[cle], b = st[nouveau].v[cle];
+        st[nouveau].v[cle] = b ? { n: a.n + b.n, ok: a.ok + b.ok, d: (a.d + b.d).slice(-NB_RECENTES), t: Math.max(a.t, b.t) } : a;
+      });
+      delete st[ancien];
+    });
+  });
   d.format = FORMAT_SAUVEGARDE;
   return d;
 }
@@ -94,7 +112,29 @@ function progressionDe(d, classeId) {
   if (!p || typeof p !== "object") p = d.classes[classeId] = {};
   if (!Array.isArray(p.historique)) p.historique = [];   // { a: automatisme, th: thème, ok: bool, t: date (ms) }
   if (!Array.isArray(p.series)) p.series = [];           // { t, type, th, a, score, sur, duree (s) }
+  // Choix de l'élève pour la série mélangée (thèmes et automatismes exclus)
+  if (!p.exclus || typeof p.exclus !== "object") p.exclus = {};
+  if (!Array.isArray(p.exclus.themes)) p.exclus.themes = [];
+  if (!Array.isArray(p.exclus.autos)) p.exclus.autos = [];
+  // Statistiques par variante : stats[automatisme] = { r: réinitialisation, v: { variante: { n, ok, d, t } } }
+  // (n réponses, ok justes, d = les dernières réponses "1"/"0", t = date de la dernière)
+  // Format 3 : reconstruites une fois à partir de l'historique (variante inconnue « ? »)
+  if (!p.stats || typeof p.stats !== "object") {
+    p.stats = {};
+    p.historique.forEach(function (e) { ajouterStat(p, e.a, e.v || "?", e.ok, e.t, 0); });
+  }
   return p;
+}
+
+// Ajoute une réponse aux stats d'une variante
+function ajouterStat(p, autoId, variante, ok, t, reinit) {
+  let sa = p.stats[autoId];
+  if (!sa || (sa.r || 0) !== (reinit || 0)) sa = p.stats[autoId] = { r: reinit || 0, v: {} };
+  const sv = sa.v[variante] || (sa.v[variante] = { n: 0, ok: 0, d: "", t: 0 });
+  sv.n++;
+  if (ok) sv.ok++;
+  sv.d = (sv.d + (ok ? "1" : "0")).slice(-NB_RECENTES);
+  sv.t = t;
 }
 
 // Progression de la classe choisie dans le profil
@@ -107,6 +147,7 @@ function nouvelleSauvegarde(pseudo, classeId) {
   const d = {
     format: FORMAT_SAUVEGARDE,
     profil: { pseudo: pseudo, creeLe: maintenant, classe: classeId },
+    nouveautesVues: VERSION_APP,
     visites: 1,
     derniereVisite: maintenant,
     classes: {}
@@ -195,6 +236,8 @@ const etat = {
   serie: null,
   fiche: null,          // id de l'automatisme dont la fiche est ouverte
   recapOuverts: {},
+  statsOuverts: {},     // thèmes dépliés dans l'écran Stats
+  signalement: null,    // { i: numéro de la question, envoi: "", "en-cours", "ok", "erreur" }
   classeChoisie: null,  // classe choisie à la création du profil
   message: ""
 };
@@ -215,6 +258,7 @@ function retour() {
 window.addEventListener("popstate", function (e) {
   const s = e.state || { ecran: "accueil" };
 
+  if (etat.signalement) fermerSignalement();
   // 1. Une fiche ouverte se ferme d'abord
   if (etat.fiche && !s.fiche) {
     etat.fiche = null;
@@ -279,10 +323,53 @@ function couleurReussite(n, pct) {
   return "rouge";
 }
 
+// Stats d'un automatisme : cumul de ses variantes.
+// n et ok portent sur les réponses récentes (les 10 dernières de chaque variante),
+// total sur toutes les réponses depuis le début.
+function statsAuto(a) {
+  const sa = prog().stats[a.id];
+  const r = { n: 0, ok: 0, total: 0, justes: 0 };
+  if (sa && (sa.r || 0) === (a.reinit || 0)) {
+    Object.keys(sa.v).forEach(function (cle) {
+      const sv = sa.v[cle];
+      r.n += sv.d.length;
+      r.ok += sv.d.split("").filter(function (c) { return c === "1"; }).length;
+      r.total += sv.n;
+      r.justes += sv.ok;
+    });
+  }
+  r.pct = r.n ? Math.round(100 * r.ok / r.n) : 0;
+  return r;
+}
+
+// Stats d'un thème : recalculées à partir des automatismes qu'il contient aujourd'hui
 function statsTheme(themeId) {
-  const h = prog().historique.filter(function (e) { return e.th === themeId; }).slice(-NB_STATS_THEME);
-  const ok = h.filter(function (e) { return e.ok; }).length;
-  return { n: h.length, ok: ok, pct: h.length ? Math.round(100 * ok / h.length) : 0 };
+  const th = trouverTheme(themeId);
+  const r = { n: 0, ok: 0, total: 0, justes: 0 };
+  if (th) autosActifs(th).forEach(function (a) {
+    const s = statsAuto(a);
+    r.n += s.n; r.ok += s.ok; r.total += s.total; r.justes += s.justes;
+  });
+  r.pct = r.n ? Math.round(100 * r.ok / r.n) : 0;
+  return r;
+}
+
+// Choix de l'élève pour la série mélangée
+function themeExclu(th) { return prog().exclus.themes.indexOf(th.id) >= 0; }
+function autoExclu(a) { return prog().exclus.autos.indexOf(a.id) >= 0; }
+function basculer(liste, id) {
+  const i = liste.indexOf(id);
+  if (i >= 0) liste.splice(i, 1); else liste.push(id);
+  ecrireSauvegarde();
+}
+// Les paires [thème, automatisme] qui peuvent tomber dans la série mélangée
+function poolMelange() {
+  const pool = [];
+  for (const th of themesBac()) {
+    if (themeExclu(th)) continue;
+    for (const a of autosActifs(th)) if (!autoExclu(a)) pool.push([th, a]);
+  }
+  return pool;
 }
 
 
@@ -346,7 +433,7 @@ function ecranAccueil() {
       '</div>';
   }
 
-  const bacPossible = themesBac().length > 0;
+  const bacPossible = poolMelange().length > 0;
   const classe = classeActuelle();
   let themes = "";
   for (const th of classe.themes) {
@@ -372,7 +459,8 @@ function ecranAccueil() {
       (classe.themes.length
         ? '<button class="carte-bac" data-action="serie-bac"' + (bacPossible ? "" : " disabled") + '>' +
             '<span class="cb-titre">🎯 ' + echapper(classe.serieMelangee) + '</span>' +
-            '<span class="cb-sous">' + NB_QUESTIONS_BAC + ' questions mélangées · chronométrée</span>' +
+            '<span class="cb-sous">' + (bacPossible || !themesBac().length ? NB_QUESTIONS_BAC + ' questions mélangées · chronométrée'
+              : "Tu as désactivé tous les automatismes : réactive-en dans les thèmes") + '</span>' +
           '</button>' +
           '<h2 class="section">Thèmes</h2>' +
           '<div class="liste-themes">' + themes + '</div>'
@@ -388,12 +476,24 @@ function ecranAccueil() {
 
 /* ---------- Écran : thème ---------- */
 
+// Interrupteur (série mélangée)
+function interrupteur(action, id, actif, grise, libelle) {
+  return '<button class="bascule' + (actif ? " on" : "") + (grise ? " grise" : "") + '" role="switch" aria-checked="' + actif + '"' +
+    ' aria-label="' + echapper(libelle) + '" data-action="' + action + '" data-id="' + id + '"' + (grise ? " disabled" : "") + '><span></span></button>';
+}
+
+function badgeStat(st) {
+  return st.n ? '<span class="pastille-stat ' + couleurReussite(st.n, st.pct) + '">' + st.pct + '&nbsp;%</span>' : "";
+}
+
 function ecranTheme() {
   const th = trouverTheme(etat.themeId);
+  const melange = th.serieBac, thOff = melange && themeExclu(th);
   let autos = "";
   for (const a of autosActifs(th)) {
-    autos += '<div class="auto">' +
-      '<div class="auto-titre">' + echapper(a.titre) + '</div>' +
+    autos += '<div class="auto' + (melange && (thOff || autoExclu(a)) ? " exclu" : "") + '">' +
+      '<div class="auto-tete"><div class="auto-titre">' + echapper(a.titre) + '</div>' + badgeStat(statsAuto(a)) +
+        (melange ? interrupteur("basculer-auto", a.id, !autoExclu(a), thOff, "Inclure « " + a.titre + " » dans la série mélangée") : "") + '</div>' +
       '<div class="auto-actions">' +
         '<button class="petit" data-action="serie-auto" data-auto="' + a.id + '">S\'entraîner</button>' +
         '<button class="petit secondaire" data-action="fiche" data-auto="' + a.id + '">Fiche</button>' +
@@ -405,8 +505,11 @@ function ecranTheme() {
     '<main>' +
       '<button class="bouton gros" data-action="serie-theme">Série du thème' +
         '<small>' + NB_QUESTIONS_THEME + ' questions au hasard</small></button>' +
+      (melange ? '<div class="carte reglage-melange"><div><strong>Dans la ' + echapper(classeActuelle().serieMelangee.toLowerCase()) + '</strong>' +
+        '<span class="aide">' + (thOff ? "Ce thème n'y apparaît pas." : "Les interrupteurs choisissent ce qui peut y tomber.") + '</span></div>' +
+        interrupteur("basculer-theme", th.id, !thOff, false, "Inclure ce thème dans la série mélangée") + '</div>' : "") +
       '<h2 class="section">Automatismes</h2>' +
-      '<p class="aide">S\'entraîner = ' + NB_QUESTIONS_AUTO + ' questions sur un seul automatisme.</p>' +
+      '<p class="aide">S\'entraîner = ' + NB_QUESTIONS_AUTO + ' questions sur un seul automatisme' + (melange ? ", même s'il est désactivé." : ".") + '</p>' +
       '<div class="liste-autos">' + autos + '</div>' +
     '</main>' +
     barreNav("accueil") +
@@ -442,8 +545,7 @@ function creerSerie(type, themeId, autoId) {
     while (autos.length < NB_QUESTIONS_THEME) autos = autos.concat(M.melanger(autosActifs(th)));
     liste = autos.slice(0, NB_QUESTIONS_THEME).map(function (a) { return [th, a]; });
   } else {
-    let pool = [];
-    for (const th of themesBac()) for (const a of autosActifs(th)) pool.push([th, a]);
+    const pool = poolMelange();
     let tirage = [];
     while (tirage.length < NB_QUESTIONS_BAC) tirage = tirage.concat(M.melanger(pool));
     liste = M.melanger(tirage.slice(0, NB_QUESTIONS_BAC));
@@ -517,7 +619,7 @@ function ecranSerie() {
       '<div class="rc-titre">' + (q.ok ? "✅ Bonne réponse&nbsp;!" : "❌ Pas tout à fait") + '</div>' +
       (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
       (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
-      blocCorrection(q) +
+      blocCorrection(q) + boutonSignaler(s.index) +
       '</div>' +
       '<button class="bouton" data-action="suivante">' + (derniere ? "Voir le bilan" : "Question suivante") + '</button>';
   } else {
@@ -670,11 +772,17 @@ function questionSuivante() {
   }
 }
 
+// Une réponse : dans l'historique (activité récente) et dans les stats de sa variante
+function noterReponse(q, t) {
+  const p = prog();
+  p.historique.push({ a: q.autoId, th: q.themeId, v: q.variante, ok: q.ok, t: t });
+  if (p.historique.length > MAX_HISTORIQUE) p.historique = p.historique.slice(-MAX_HISTORIQUE);
+  const r = trouverAuto(q.autoId);
+  ajouterStat(p, q.autoId, q.variante || "base", q.ok, t, r ? r.auto.reinit || 0 : 0);
+}
+
 function enregistrerReponse(q) {
-  prog().historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: Date.now() });
-  if (prog().historique.length > MAX_HISTORIQUE) {
-    { const p = prog(); p.historique = p.historique.slice(-MAX_HISTORIQUE); }
-  }
+  noterReponse(q, Date.now());
   ecrireSauvegarde();
 }
 
@@ -689,9 +797,8 @@ function terminerSerie() {
     for (const q of s.questions) {
       if (q.reponseEleve === null) q.ok = false;
       q.corrigee = true;
-      prog().historique.push({ a: q.autoId, th: q.themeId, ok: q.ok, t: s.fin });
+      noterReponse(q, s.fin);
     }
-    { const p = prog(); p.historique = p.historique.slice(-MAX_HISTORIQUE); }
   }
 
   s.score = s.questions.filter(function (q) { return q.ok; }).length;
@@ -760,7 +867,7 @@ function ecranRecap() {
         '<p>Ta réponse&nbsp;: <strong>' + (q.reponseEleve !== null ? joli(q.reponseEleve) : "<em>aucune</em>") + '</strong></p>' +
         (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
         (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
-        blocCorrection(q) +
+        blocCorrection(q) + boutonSignaler(i) +
         '</div>';
     }
     liste += '</div>';
@@ -790,18 +897,24 @@ function ecranStats() {
   const seriesSemaine = prog().series.filter(function (x) { return x.t >= semaine; });
   const questionsSemaine = prog().historique.filter(function (x) { return x.t >= semaine; }).length;
 
-  let themes = "";
-  for (const th of themesActifs()) {
-    const st = statsTheme(th.id);
+  const ligneStat = function (titre, st, classe) {
     const coul = couleurReussite(st.n, st.pct);
-    themes += '<div class="stat-theme">' +
-      '<div class="stat-ligne"><span>' + echapper(th.titre) + '</span>' +
+    return '<div class="' + classe + '">' +
+      '<div class="stat-ligne"><span>' + titre + '</span>' +
       '<span class="stat-valeur ' + coul + '">' + (st.n ? st.pct + "&nbsp;%" : "—") + '</span></div>' +
       '<div class="barre"><div class="' + coul + '" style="width:' + (st.n ? st.pct : 0) + '%"></div></div>' +
       '<div class="stat-detail">' + (st.n
-        ? st.ok + (st.ok > 1 ? " réponses justes" : " réponse juste") + (st.n > 1 ? " sur les " + st.n + " dernières" : " sur la dernière") + (st.n < 5 ? " (encore trop peu pour juger)" : "")
-        : "Pas encore de réponse") + '</div>' +
-      '</div>';
+        ? st.ok + (st.ok > 1 ? " justes" : " juste") + " sur " + st.n + " réponse" + (st.n > 1 ? "s" : "") + " récente" + (st.n > 1 ? "s" : "") +
+          (st.total > st.n ? " · " + st.total + " au total" : "") + (st.n < 5 ? " (encore trop peu pour juger)" : "")
+        : "Pas encore de réponse") + '</div></div>';
+  };
+  let themes = "";
+  for (const th of themesActifs()) {
+    const ouvert = !!etat.statsOuverts[th.id];
+    themes += '<div class="stat-bloc' + (ouvert ? " ouvert" : "") + '"><button class="stat-tete" data-action="deplier-stat" data-theme="' + th.id + '">' +
+      ligneStat(echapper(th.titre) + ' <span class="stat-fleche">' + (ouvert ? "▾" : "▸") + '</span>', statsTheme(th.id), "stat-theme") + '</button>';
+    if (ouvert) themes += '<div class="stat-autos">' + autosActifs(th).map(function (a) { return ligneStat(echapper(a.titre), statsAuto(a), "stat-auto"); }).join("") + '</div>';
+    themes += '</div>';
   }
 
   const classe = classeActuelle();
@@ -822,6 +935,7 @@ function ecranStats() {
         '<div class="resume-legende">sur les 7 derniers jours</div>' +
       '</div>' +
       (themes ? '<h2 class="section">Réussite par thème</h2>' +
+      '<p class="aide">Calculée sur tes réponses récentes. Touche un thème pour voir le détail de ses automatismes.</p>' +
       '<div class="carte">' + themes + '</div>' +
       '<h2 class="section">Dernières ' + echapper(classe.seriesMelangees.toLowerCase()) + '</h2>' +
       '<div class="carte">' + listeBac + '</div>' : "") +
@@ -1007,6 +1121,13 @@ document.addEventListener("click", function (e) {
       }
       break;
     }
+    case "basculer-theme": basculer(prog().exclus.themes, el.dataset.id); afficher(); break;
+    case "basculer-auto": basculer(prog().exclus.autos, el.dataset.id); afficher(); break;
+    case "deplier-stat": etat.statsOuverts[el.dataset.theme] = !etat.statsOuverts[el.dataset.theme]; afficher(); break;
+    case "signaler": ouvrirSignalement(Number(el.dataset.i)); break;
+    case "fermer-signalement": fermerSignalement(); break;
+    case "envoyer-signalement": envoyerSignalement(); break;
+    case "fermer-nouveautes": fermerNouveautes(); break;
     case "effacer":
       if (confirm("Effacer ton profil et toute ta progression sur ce téléphone ?") &&
           confirm("Vraiment ? C'est définitif.")) {
@@ -1046,7 +1167,8 @@ document.addEventListener("submit", function (e) {
 
 // Clavier physique (pratique pour tester sur ordinateur)
 document.addEventListener("keydown", function (e) {
-  if (etat.ecran !== "serie" || etat.fiche || !etat.serie) return;
+  if (etat.ecran !== "serie" || etat.fiche || etat.signalement || !etat.serie) return;
+  if (e.target && e.target.closest && e.target.closest("textarea, input")) return;
   const q = etat.serie.questions[etat.serie.index];
   if (e.key === "Enter") {
     e.preventDefault();
@@ -1066,7 +1188,143 @@ document.addEventListener("keydown", function (e) {
    Démarrage
    ============================================================ */
 
+/* ============================================================
+   Signaler un problème (formulaire Google, voir config.js)
+   ------------------------------------------------------------
+   L'app envoie le signalement en arrière-plan au formulaire ;
+   les réponses arrivent dans le tableur relié au formulaire.
+   Rien de personnel n'est envoyé (pas de pseudo).
+   ============================================================ */
+
+// Lit le lien pré-rempli collé dans config.js : identifiant du formulaire et numéros des champs 1 à 8
+function lireFormulaire(lien) {
+  const m = /\/forms\/d\/e\/([^/?#]+)/.exec(lien || "");
+  if (!m) return null;
+  const champs = [];
+  (lien.match(/entry\.\d+=[^&#]*/g) || []).forEach(function (x) {
+    const p = x.split("=");
+    const rang = Number(decodeURIComponent(p[1]));
+    if (rang >= 1 && rang <= 8) champs[rang - 1] = p[0];
+  });
+  for (let k = 0; k < 8; k++) if (!champs[k]) return null;
+  return { id: m[1], champs: champs };
+}
+const FORMULAIRE = typeof CONFIG !== "undefined" ? lireFormulaire(CONFIG.SIGNALEMENT) : null;
+
+function boutonSignaler(i) {
+  if (!FORMULAIRE) return "";
+  const q = etat.serie.questions[i];
+  return q.signale ? '<p class="signale">✔ Signalement envoyé, merci&nbsp;!</p>'
+    : '<button class="lien signaler" data-action="signaler" data-i="' + i + '">⚠️ Signaler un problème</button>';
+}
+
+function ouvrirSignalement(i) {
+  etat.signalement = { i: i, envoi: "" };
+  afficherSignalement();
+}
+
+function fermerSignalement() {
+  etat.signalement = null;
+  afficherSignalement();
+}
+
+function afficherSignalement() {
+  const el = $("signalement");
+  if (!etat.signalement) { el.hidden = true; el.innerHTML = ""; document.body.classList.remove("fige"); return; }
+  const sg = etat.signalement, q = etat.serie.questions[sg.i];
+  const ancien = $("commentaire-signalement");
+  const texte = ancien ? ancien.value : "";
+  let bas;
+  if (sg.envoi === "ok") bas = '<p class="signale">✔ Merci&nbsp;! Ton signalement a été envoyé.</p><button class="bouton" data-action="fermer-signalement">Fermer</button>';
+  else bas = (sg.envoi === "erreur" ? '<p class="message-saisie">Envoi impossible : vérifie ta connexion et réessaie.</p>' : "") +
+    '<button class="bouton" data-action="envoyer-signalement"' + (sg.envoi === "en-cours" ? " disabled" : "") + '>' + (sg.envoi === "en-cours" ? "Envoi…" : "Envoyer") + '</button>' +
+    '<button class="bouton secondaire" data-action="fermer-signalement">Annuler</button>';
+  el.innerHTML = '<div class="fiche-fond" data-action="fermer-signalement"></div>' +
+    '<div class="fiche-panneau"><h2>⚠️ Signaler un problème</h2>' +
+    '<p class="aide">Ton signalement est anonyme : ton professeur verra la question, ta réponse et ton commentaire, mais pas ton pseudo.</p>' +
+    '<div class="signal-question">' + q.enonce + '</div>' +
+    '<label for="commentaire-signalement">Qu\'est-ce qui ne va pas&nbsp;?</label>' +
+    '<textarea id="commentaire-signalement" rows="4" maxlength="1000" placeholder="Ex. : ma réponse était juste, le corrigé contient une erreur, l\'énoncé est incompréhensible…"' +
+    (sg.envoi === "ok" ? " disabled" : "") + '></textarea>' + bas + '</div>';
+  $("commentaire-signalement").value = texte;
+  el.hidden = false;
+  document.body.classList.add("fige");
+}
+
+async function envoyerSignalement() {
+  const sg = etat.signalement;
+  if (!sg || sg.envoi === "en-cours") return;
+  const q = etat.serie.questions[sg.i];
+  const r = trouverAuto(q.autoId);
+  const valeurs = [
+    VERSION_APP + (ESSAI ? " (test)" : ""),
+    classeActuelle().nom,
+    (r ? r.auto.titre : "") + " [" + q.autoId + "]",
+    (q.varianteNom || "") + " [" + (q.variante || "base") + "]",
+    sansBalises(q.enonce),
+    q.reponseEleve !== null && q.reponseEleve !== undefined ? q.reponseEleve : "(aucune)",
+    sansBalises(q.reponseAffichee),
+    $("commentaire-signalement").value.trim() || "(pas de commentaire)"
+  ];
+  const corps = new URLSearchParams();
+  FORMULAIRE.champs.forEach(function (champ, k) { corps.append(champ, valeurs[k]); });
+  sg.envoi = "en-cours"; afficherSignalement();
+  try {
+    if (navigator.onLine === false) throw new Error("hors ligne");
+    // mode no-cors : Google ne renvoie pas de réponse lisible, mais l'envoi part bien
+    await fetch("https://docs.google.com/forms/d/e/" + FORMULAIRE.id + "/formResponse", { method: "POST", mode: "no-cors", body: corps });
+    sg.envoi = "ok";
+    q.signale = true;
+  } catch (e) {
+    sg.envoi = "erreur";
+  }
+  if (etat.signalement === sg) afficherSignalement();
+  afficher(true);
+}
+
+
+/* ============================================================
+   Message de nouveautés après une mise à jour (voir config.js)
+   ============================================================ */
+
+function nouveauteAAfficher() {
+  if (!donnees || typeof CONFIG === "undefined" || !Array.isArray(CONFIG.NOUVEAUTES)) return null;
+  if (donnees.nouveautesVues === VERSION_APP) return null;
+  const n = CONFIG.NOUVEAUTES.find(function (x) { return x.version === VERSION_APP; });
+  if (!n || !n.texte) return null;
+  if (Array.isArray(n.classes) && n.classes.indexOf(donnees.profil.classe) < 0) return null;
+  return n;
+}
+
+function afficherNouveautes() {
+  const n = nouveauteAAfficher();
+  if (!n) return;
+  const el = $("signalement");
+  el.innerHTML = '<div class="fiche-fond" data-action="fermer-nouveautes"></div>' +
+    '<div class="fiche-panneau nouveautes"><h2>🆕 Nouveautés</h2>' +
+    '<div class="nouveautes-texte">' + echapper(n.texte).replace(/\n/g, "<br>") + '</div>' +
+    '<button class="bouton" data-action="fermer-nouveautes">C\'est noté&nbsp;!</button></div>';
+  el.hidden = false;
+  document.body.classList.add("fige");
+}
+
+function fermerNouveautes() {
+  donnees.nouveautesVues = VERSION_APP;
+  ecrireSauvegarde();
+  const el = $("signalement");
+  el.hidden = true; el.innerHTML = "";
+  document.body.classList.remove("fige");
+}
+
 function demarrer() {
+  if (ESSAI) {
+    document.title = "[TEST] " + document.title;
+    const b = document.createElement("div");
+    b.className = "bandeau-essai";
+    b.textContent = "VERSION DE TEST · v" + VERSION_APP;
+    document.body.prepend(b);
+    document.body.classList.add("essai");
+  }
   donnees = lireSauvegarde();
   if (donnees) {
     donnees.visites += 1;
@@ -1078,6 +1336,7 @@ function demarrer() {
   }
   history.replaceState({ ecran: etat.ecran }, "");
   afficher(true);
+  afficherNouveautes();
   verifierMiseAJour();
 }
 

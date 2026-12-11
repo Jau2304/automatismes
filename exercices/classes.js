@@ -76,6 +76,19 @@ function regle(auto, r) {
 }
 
 
+/* ---------- Renommages et réinitialisations ----------
+   Les stats des élèves sont rattachées à l'id de chaque automatisme et au
+   nom de code (cle) de chaque variante.
+   - Renommer l'id d'un automatisme : ajouter ici "ancien-id": "nouvel-id",
+     et ses stats suivent (laisser la ligne en place ensuite).
+   - Remettre à zéro les stats d'un automatisme profondément modifié : ajouter
+     reinit: 1 dans sa définition (à côté de son id), puis 2 la fois suivante, etc. */
+
+const RENOMMAGES = {
+  // "ancien-id": "nouvel-id",
+};
+
+
 /* ---------- Les classes ---------- */
 
 const CLASSES = [
