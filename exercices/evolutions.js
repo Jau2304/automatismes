@@ -8,7 +8,7 @@
 
 const AUTOS_EVOLUTIONS = (function () {
   const { entier, choix, nombre, pc, taux, pgcd, arrondi, cap } = M;
-  const { SIGNE, PART_DIFFICILE, dosage, tirerVariante, fabriquer, CONTEXTES, val, RONDES, valeurRonde, evolution, verbe,
+  const { SIGNE, dosage, tirerVariante, fabriquer, CONTEXTES, val, RONDES, valeurRonde, evolution, verbe,
           ASTUCES_POURCENTAGE, varsPourcentage, ASTUCES_DIVISION, varsDivision, ASTUCES_PRODUIT, varsProduit,
           FACTEURS_PARLANTS, ASTUCES_RECIPROQUE, simplifier } = OUTILS;
 
@@ -83,7 +83,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts), hausse = t.V.cle === "hausse";
         const vt = hausse ? m.valeurs.t_hausse : m.valeurs.t_baisse;
-        const tx = dosage(vt.faciles, vt.difficiles, t.difficile), s = hausse ? 1 : -1;
+        const tx = dosage(vt.faciles, vt.difficiles, t.rares), s = hausse ? 1 : -1;
         const cm = arrondi(1 + s * tx / 100);
         const v = Object.assign(varsContexte(choix(CONTEXTES)), { t: nombre(tx), td: nombre(tx / 100), cm: nombre(cm) });
         return fabriquer(t.V, opts, v, {
@@ -139,7 +139,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts), hausse = t.V.cle === "hausse";
         const vt = hausse ? m.valeurs.t_hausse : m.valeurs.t_baisse;
-        const tx = dosage(vt.faciles, vt.difficiles, t.difficile), ts = hausse ? tx : -tx;
+        const tx = dosage(vt.faciles, vt.difficiles, t.rares), ts = hausse ? tx : -tx;
         const cm = arrondi(1 + ts / 100);
         const v = { cm: nombre(cm), t: nombre(tx), ts: taux(ts), ecart: nombre(tx / 100) };
         return fabriquer(t.V, opts, v, { type: "pourcentage", reponse: ts, erreurs: [arrondi(cm * 100), arrondi(-cm * 100)] });
@@ -194,7 +194,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts), hausse = t.V.cle === "hausse";
         const vt = hausse ? m.valeurs.t_hausse : m.valeurs.t_baisse;
-        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.difficile), ts = hausse ? tx : -tx;
+        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.rares), ts = hausse ? tx : -tx;
         const cm = arrondi(1 + ts / 100), v0 = valeurRonde(c, 100 / pgcd(tx, 100)), v1 = arrondi(v0 * cm), d = arrondi(v0 * tx / 100);
         const v = Object.assign(varsContexte(c), { Intro: cap(c.intro(val(c, v0))), t: nombre(tx), v0: nombre(v0), v1: nombre(v1), v1u: val(c, v1), d: nombre(d), cm: nombre(cm) });
         return fabriquer(t.V, opts, v, {
@@ -252,7 +252,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts), hausse = t.V.cle === "hausse";
         const vt = hausse ? m.valeurs.t_hausse : m.valeurs.t_baisse;
-        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.difficile), ts = hausse ? tx : -tx;
+        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.rares), ts = hausse ? tx : -tx;
         const cm = arrondi(1 + ts / 100), v0 = valeurRonde(c, 100 / pgcd(tx, 100)), v1 = arrondi(v0 * cm);
         const v = Object.assign(varsContexte(c), { t: nombre(tx), intro: c.intro(val(c, v1)), v0: nombre(v0), v0u: val(c, v0), v1: nombre(v1), cm: nombre(cm) });
         return fabriquer(t.V, opts, v, {
@@ -307,7 +307,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts), hausse = t.V.cle === "hausse";
         const vt = hausse ? m.valeurs.t_hausse : m.valeurs.t_baisse;
-        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.difficile), ts = hausse ? tx : -tx;
+        const c = choix(CONTEXTES), tx = dosage(vt.faciles, vt.difficiles, t.rares), ts = hausse ? tx : -tx;
         const v0 = valeurRonde(c, 100 / pgcd(tx, 100)), v1 = arrondi(v0 * (1 + ts / 100)), ecart = Math.abs(v1 - v0);
         const g = pgcd(ecart, v0), a = ecart / g, b = v0 / g;
         const v = Object.assign(varsContexte(c), {
@@ -342,7 +342,7 @@ const AUTOS_EVOLUTIONS = (function () {
       modele: {
         valeurs: {
           CM: { role: "les deux coefficients multiplicateurs", faciles: [1.1, 1.2, 1.5, 2, 0.9, 0.8, 0.5], difficiles: [1.25, 1.3, 0.75, 0.7, 0.6],
-                condition: "en question difficile, un des deux coefficients peut venir de la liste difficile ; on garde les couples dont le produit a au plus 2 décimales" },
+                condition: "une fois sur cinq, un des deux coefficients peut venir de la liste des valeurs moins simples ; on garde les couples dont le produit a au plus 2 décimales" },
           contexte: { role: "grandeur (formulations 1 et 3)", liste: LISTE_CONTEXTES }
         },
         calculs: ["p = CM1 × CM2 : le coefficient global", "taux global = (p − 1) × 100"],
@@ -379,7 +379,7 @@ const AUTOS_EVOLUTIONS = (function () {
         let c1, c2, p;
         do {
           c1 = choix(va.faciles);
-          c2 = i === 2 ? c1 : choix(t.difficile ? va.faciles.concat(va.difficiles) : va.faciles);
+          c2 = i === 2 ? c1 : choix(t.rares ? va.faciles.concat(va.difficiles) : va.faciles);
           if (Math.random() < 0.5) { const tmp = c1; c1 = c2; c2 = tmp; }
           p = arrondi(c1 * c2);
         } while (!Number.isInteger(arrondi(p * 100, 6)));
@@ -442,7 +442,7 @@ const AUTOS_EVOLUTIONS = (function () {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts);
         const lire = function (s) { return s.split(" et ").map(function (x) { return Number(x.replace(",", ".")); }); };
-        const paire = lire(dosage(m.valeurs.paire.faciles, m.valeurs.paire.difficiles, t.difficile)), cm = paire[0], cr = paire[1];
+        const paire = lire(dosage(m.valeurs.paire.faciles, m.valeurs.paire.difficiles, t.rares)), cm = paire[0], cr = paire[1];
         const t0 = arrondi((cm - 1) * 100), tr = arrondi((cr - 1) * 100);
         const v = Object.assign(varsContexte(choix(CONTEXTES)), {
           cm: nombre(cm), cr: nombre(cr), verbe: verbe(t0), evol: evolution(t0), evolOpp: evolution(-t0), tr: taux(tr)

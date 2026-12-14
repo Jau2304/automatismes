@@ -46,30 +46,30 @@ const AUTOS_NOMBRES = (function () {
         trous: { a: "la base", m: "m", n: "n", am: "a puissance m", an: "a puissance n", r: "le résultat", mn: "m + n", ab: "a × b", b: "b", bn: "b puissance n", expr: "l'expression" },
         reponse: "{r}",
         variantes: [
-          { nom: "Produit a^m × a^n", cle: "produit", niveau: "facile", poids: 2,
+          { nom: "Produit a^m × a^n", cle: "produit", poids: 4,
             enonces: ["Compléter : {am} × {an} = {a}<sup>…</sup>"], consigne: "Donne l'exposant.",
             corrige: "On additionne les exposants : {m} + {n} = <strong>{r}</strong>.",
             erreurs: [{ si: "m × n", message: "On additionne les exposants (on ne les multiplie pas)." }] },
-          { nom: "Quotient a^m ÷ a^n", cle: "quotient", niveau: "facile", poids: 2,
+          { nom: "Quotient a^m ÷ a^n", cle: "quotient", poids: 4,
             enonces: ["Compléter : " + F("{am}", "{an}") + " = {a}<sup>…</sup>"], consigne: "Donne l'exposant.",
             corrige: "On soustrait les exposants : {m} − {n} = <strong>{r}</strong>.",
             erreurs: [{ si: "m + n", message: "Pour un quotient, on soustrait les exposants." },
                       { si: "n − m", message: "C'est l'exposant du haut moins celui du bas : {m} − {n}." }] },
-          { nom: "Puissance de puissance (a^m)^n", cle: "puissance", niveau: "facile",
+          { nom: "Puissance de puissance (a^m)^n", cle: "puissance", poids: 2,
             enonces: ["Compléter : ({am})<sup>{n}</sup> = {a}<sup>…</sup>"], consigne: "Donne l'exposant.",
             corrige: "On multiplie les exposants : {m} × {n} = <strong>{r}</strong>.",
             erreurs: [{ si: "m + n", message: "Pour une puissance de puissance, on multiplie les exposants." }] },
-          { nom: "Même exposant a^n × b^n", cle: "meme-exposant", niveau: "difficile",
+          { nom: "Même exposant a^n × b^n", cle: "meme-exposant",
             enonces: ["Compléter : {an} × {bn} = {ab}<sup>…</sup>"], consigne: "Donne l'exposant.",
             corrige: "Même exposant : {an} × {bn} = ({a} × {b})<sup>{n}</sup> = {ab}<sup>{n}</sup>. Réponse : <strong>{r}</strong>.",
             erreurs: [{ si: "2n", message: "Les exposants ne s'additionnent pas ici : les bases sont différentes, on regroupe ({a} × {b})<sup>{n}</sup>." }] },
-          { nom: "Exposant négatif ou nul", cle: "negatif", niveau: "difficile",
+          { nom: "Exposant négatif ou nul", cle: "negatif",
             enonces: ["Calculer {expr}."], consigne: "Donne un entier ou une fraction irréductible.",
             corrige: "{expr} = <strong>{rHTML}</strong>.",
             astuce: "a<sup>−n</sup> = 1 ÷ a<sup>n</sup> : un exposant négatif donne l'inverse, pas un nombre négatif.",
             erreurs: [{ si: "−a^n", message: "Un exposant négatif ne rend pas le nombre négatif : c'est l'inverse." },
                       { si: "−a × n", message: "a<sup>−n</sup> n'est pas un produit : c'est 1 ÷ a<sup>n</sup>." }] },
-          { nom: "Signe : (−a)^n ou −a^n", cle: "signe", niveau: "difficile",
+          { nom: "Signe : (−a)^n ou −a^n", cle: "signe",
             enonces: ["Calculer {expr}."],
             corrige: "{detail} = <strong>{r}</strong>.",
             erreurs: [{ si: "l'opposé", message: "Attention au signe : {regle}" }] }
@@ -81,7 +81,7 @@ const AUTOS_NOMBRES = (function () {
         const a = choix([2, 3, 5, 7, 10]);
         if (v === "produit" || v === "quotient" || v === "puissance") {
           let m = entier(2, 9), n = entier(2, v === "puissance" ? 5 : 9);
-          if (v === "quotient" && !t.difficile && m <= n) { const s = m; m = n + 1; n = Math.min(s, m - 1); }
+          if (v === "quotient" && !t.rares && m <= n) { const s = m; m = n + 1; n = Math.min(s, m - 1); }
           const r = v === "produit" ? m + n : v === "quotient" ? m - n : m * n;
           return fabriquer(t.V, opts, { a: String(a), m: nombre(m), n: nombre(n), am: P(a, m), an: P(a, n), r: nombre(r) }, {
             type: "nombre", reponse: r,
@@ -139,11 +139,11 @@ const AUTOS_NOMBRES = (function () {
         corrige: "{detail}. Le plus grand est <strong>{rTexte}</strong>.",
         erreurs: [{ si: "le plus petit", message: "C'est le plus petit des deux." }],
         variantes: [
-          { nom: "Fraction et décimal", cle: "decimal", niveau: "facile", poids: 2 },
-          { nom: "Deux fractions", cle: "fractions", niveau: "facile" },
-          { nom: "Deux négatifs", cle: "negatifs", niveau: "difficile",
+          { nom: "Fraction et décimal", cle: "decimal", poids: 6 },
+          { nom: "Deux fractions", cle: "fractions", poids: 3 },
+          { nom: "Deux négatifs", cle: "negatifs",
             astuce: "Chez les négatifs, le plus grand est celui qui est le plus proche de 0." },
-          { nom: "Écritures avec puissances de 10", cle: "puissances", niveau: "difficile" }
+          { nom: "Écritures avec puissances de 10", cle: "puissances" }
         ]
       },
       generer(opts) {
@@ -206,15 +206,15 @@ const AUTOS_NOMBRES = (function () {
         consigne: "Donne une valeur approchée simple, sans poser le calcul.",
         astuce: "Arrondis chaque nombre à une valeur simple, puis calcule de tête.",
         variantes: [
-          { nom: "Produit", cle: "produit", niveau: "facile", poids: 2,
+          { nom: "Produit", cle: "produit", poids: 8,
             enonces: ["Donner un ordre de grandeur de {expr}."],
             corrige: "{expr} ≈ {arrondi} = <strong>{r}</strong>.",
             erreurs: [{ si: "10 fois trop grand ou trop petit", message: "Erreur de puissance de 10 : vérifie la place de la virgule." }] },
-          { nom: "Quotient", cle: "quotient", niveau: "difficile",
+          { nom: "Quotient", cle: "quotient", poids: 3,
             enonces: ["Donner un ordre de grandeur de {expr}."],
             corrige: "{expr} ≈ {arrondi} = <strong>{r}</strong>.",
             erreurs: [{ si: "10 fois trop grand ou trop petit", message: "Erreur de puissance de 10 : vérifie la place de la virgule." }] },
-          { nom: "Prix de plusieurs articles", cle: "prix", niveau: "facile",
+          { nom: "Prix de plusieurs articles", cle: "prix", poids: 4,
             enonces: ["Un article coûte {p} €. Donner un ordre de grandeur du prix de {n} articles."],
             corrige: "{n} × {p} ≈ {n} × {pr} = <strong>{r}</strong> €.",
             erreurs: [] }
@@ -270,15 +270,15 @@ const AUTOS_NOMBRES = (function () {
         erreurs: [{ si: "multiplié au lieu de divisé (ou l'inverse)", message: "Tu as fait l'opération inverse : passe-t-on à une unité plus grande ou plus petite ?" },
                   { si: "coefficient de 10 trop petit ou trop grand", message: "Attention au nombre de zéros : {explication}." }],
         variantes: [
-          { nom: "Longueurs", cle: "longueur", niveau: "facile" },
-          { nom: "Masses", cle: "masse", niveau: "facile" },
-          { nom: "Capacités", cle: "capacite", niveau: "facile" },
-          { nom: "Aires", cle: "aire", niveau: "difficile" },
-          { nom: "Volumes", cle: "volume", niveau: "difficile" },
-          { nom: "Durées", cle: "duree", niveau: "difficile",
+          { nom: "Longueurs", cle: "longueur", poids: 5 },
+          { nom: "Masses", cle: "masse", poids: 5 },
+          { nom: "Capacités", cle: "capacite", poids: 5 },
+          { nom: "Aires", cle: "aire" },
+          { nom: "Volumes", cle: "volume" },
+          { nom: "Durées", cle: "duree",
             erreurs: [{ si: "divisé au lieu de multiplié (ou l'inverse)", message: "Tu as fait l'opération inverse : 1 h = 60 min, donc des heures vers les minutes on multiplie par 60." },
                       { si: "lecture « 1,5 h = 1 h 50 min »", message: "Une heure compte 60 minutes, pas 100 : 0,5 h = 30 min." }] },
-          { nom: "Vitesses", cle: "vitesse", niveau: "difficile",
+          { nom: "Vitesses", cle: "vitesse",
             erreurs: [{ si: "multiplié au lieu de divisé (ou l'inverse)", message: "Pour passer de m/s à km/h on multiplie par 3,6 ; dans l'autre sens on divise." }] }
         ]
       },
@@ -342,11 +342,11 @@ const AUTOS_NOMBRES = (function () {
         corrige: "{expr} = {etapes} = <strong>{r}</strong>.",
         erreurs: [{ si: "calcul de gauche à droite sans priorités", message: "Attention aux priorités : la multiplication (ou la puissance) passe avant l'addition et la soustraction." }],
         variantes: [
-          { nom: "a + b × c", cle: "produit", niveau: "facile", poids: 2 },
-          { nom: "Avec parenthèses", cle: "parentheses", niveau: "facile", poids: 2 },
-          { nom: "Avec une puissance", cle: "puissance", niveau: "difficile",
+          { nom: "a + b × c", cle: "produit", poids: 4 },
+          { nom: "Avec parenthèses", cle: "parentheses", poids: 4 },
+          { nom: "Avec une puissance", cle: "puissance",
             astuce: "Les puissances passent avant les multiplications : on calcule le carré d'abord." },
-          { nom: "Quotient", cle: "quotient", niveau: "difficile",
+          { nom: "Quotient", cle: "quotient",
             astuce: "Un trait de fraction joue le rôle de parenthèses : on calcule le numérateur et le dénominateur séparément." }
         ]
       },
@@ -412,8 +412,8 @@ const AUTOS_NOMBRES = (function () {
         erreurs: [{ si: "troncature", message: "Le chiffre suivant est {suivant} (5 ou plus) : on ajoute 1, on ne coupe pas simplement." },
                   { si: "arrondi au mauvais rang", message: "Vérifie le rang : dixième = 1 chiffre après la virgule, centième = 2, millième = 3." }],
         variantes: [
-          { nom: "Arrondi simple", cle: "simple", niveau: "facile", poids: 3 },
-          { nom: "Avec des 9 qui débordent", cle: "neuf", niveau: "difficile" }
+          { nom: "Arrondi simple", cle: "simple", poids: 4 },
+          { nom: "Avec des 9 qui débordent", cle: "neuf" }
         ]
       },
       generer(opts) {
@@ -461,21 +461,21 @@ const AUTOS_NOMBRES = (function () {
         calculs: ["déplacement de la virgule"],
         trous: { x: "le nombre", sci: "son écriture scientifique", a: "a", n: "n", explic: "le déplacement de la virgule", r: "le résultat" },
         variantes: [
-          { nom: "Grand nombre → écriture scientifique", cle: "grand", niveau: "facile", poids: 2,
+          { nom: "Grand nombre → écriture scientifique", cle: "grand", poids: 6,
             enonces: ["Donner l'écriture scientifique de {x}."], reponse: "{sci}",
             consigne: "Touche ^ pour l'exposant (par exemple 3,2×10^4).",
             corrige: "{explic} : {x} = <strong>{sci}</strong>.",
             erreurs: [{ si: "exposant de signe faux", message: "Pour un grand nombre, l'exposant est positif." }] },
-          { nom: "Petit nombre → écriture scientifique", cle: "petit", niveau: "difficile",
+          { nom: "Petit nombre → écriture scientifique", cle: "petit",
             enonces: ["Donner l'écriture scientifique de {x}."], reponse: "{sci}",
             consigne: "Touche ^ pour l'exposant (par exemple 4,5×10^−4).",
             corrige: "{explic} : {x} = <strong>{sci}</strong>.",
             erreurs: [{ si: "exposant positif", message: "Pour un nombre plus petit que 1, l'exposant est négatif." }] },
-          { nom: "Écriture scientifique → décimal", cle: "decimal", niveau: "facile",
+          { nom: "Écriture scientifique → décimal", cle: "decimal", poids: 3,
             enonces: ["Donner l'écriture décimale de {sci}."], reponse: "{x}",
             corrige: "{explic} : {sci} = <strong>{x}</strong>.",
             erreurs: [{ si: "virgule déplacée dans le mauvais sens", message: "Avec 10<sup>{n}</sup>, la virgule se déplace de {nAbs} rangs vers la {sens}." }] },
-          { nom: "Produit en écriture scientifique", cle: "produit", niveau: "difficile",
+          { nom: "Produit en écriture scientifique", cle: "produit",
             enonces: ["Donner l'écriture scientifique de {expr}."], reponse: "{sci}",
             consigne: "Touche ^ pour l'exposant.",
             corrige: "On multiplie les nombres entre eux et les puissances de 10 entre elles : {explic} = <strong>{sci}</strong>.",

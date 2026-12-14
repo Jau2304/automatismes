@@ -45,11 +45,11 @@ const AUTOS_ENSEMBLES = (function () {
         corrige: "{raison} : l'affirmation est <strong>{rep}</strong>.",
         erreurs: [{ si: "l'inverse", message: "{raison}." }],
         variantes: [
-          { nom: "x ∈ A", cle: "appartenance", niveau: "facile", poids: 2,
+          { nom: "x ∈ A", cle: "appartenance", poids: 2,
             enonces: ["On considère A = {A}. Vrai ou faux : {affirmation} ?"] },
-          { nom: "A ⊂ B", cle: "inclusion", niveau: "facile", poids: 2,
+          { nom: "A ⊂ B", cle: "inclusion", poids: 2,
             enonces: ["On considère A = {A} et B = {B}. Vrai ou faux : {affirmation} ?"] },
-          { nom: "∈ ou ⊂ (notation)", cle: "notation", niveau: "difficile",
+          { nom: "∈ ou ⊂ (notation)", cle: "notation",
             enonces: ["On considère A = {A}. Vrai ou faux : {affirmation} ?"],
             astuce: "∈ s'utilise entre un élément et un ensemble, ⊂ entre deux ensembles." }
         ]
@@ -123,11 +123,11 @@ const AUTOS_ENSEMBLES = (function () {
         erreurs: [{ si: "n − m", message: "n − m compte les écarts : il faut ajouter 1 pour compter les entiers." },
                   { si: "n − m + 1 quand les bornes sont exclues", message: "Les bornes ne sont pas comprises : on les enlève." }],
         variantes: [
-          { nom: "Entiers de m à n", cle: "positifs", niveau: "facile", poids: 2,
+          { nom: "Entiers de m à n", cle: "positifs", poids: 8,
             enonces: ["Combien y a-t-il d'entiers de {m} à {n} ({m} et {n} compris) ?", "Quel est le cardinal de l'ensemble des entiers k tels que {m} ≤ k ≤ {n} ?"] },
-          { nom: "Avec des négatifs", cle: "negatifs", niveau: "difficile",
+          { nom: "Avec des négatifs", cle: "negatifs",
             enonces: ["Combien y a-t-il d'entiers relatifs de {m} à {n} ({m} et {n} compris) ?"] },
-          { nom: "Bornes exclues", cle: "exclues", niveau: "difficile",
+          { nom: "Bornes exclues", cle: "exclues",
             enonces: ["Combien y a-t-il d'entiers strictement compris entre {m} et {n} ?"] }
         ]
       },
@@ -169,13 +169,13 @@ const AUTOS_ENSEMBLES = (function () {
         consigne: "Écris les éléments séparés par « ; » (touche ∅ si l'ensemble est vide).",
         corrige: "{explic} : {op} = <strong>{solAcc}</strong>.",
         variantes: [
-          { nom: "A ∩ B", cle: "inter", niveau: "facile",
+          { nom: "A ∩ B", cle: "inter", poids: 4,
             erreurs: [{ si: "A ∪ B", message: "C'est l'union. L'intersection ne garde que les éléments communs à A et B." }] },
-          { nom: "A ∪ B", cle: "union", niveau: "facile",
+          { nom: "A ∪ B", cle: "union", poids: 4,
             erreurs: [{ si: "A ∩ B", message: "C'est l'intersection. L'union réunit tous les éléments de A et de B." }] },
-          { nom: "Ā", cle: "comp", niveau: "facile",
+          { nom: "Ā", cle: "comp", poids: 4,
             erreurs: [{ si: "A", message: "Ā contient les éléments de E qui ne sont PAS dans A." }] },
-          { nom: "Complémentaire d'une union ou d'une intersection", cle: "mixte", niveau: "difficile",
+          { nom: "Complémentaire d'une union ou d'une intersection", cle: "mixte", poids: 3,
             erreurs: [{ si: "l'autre", message: "Calcule d'abord l'ensemble entre parenthèses, puis prends son complémentaire dans E." }] }
         ]
       },
@@ -220,9 +220,9 @@ const AUTOS_ENSEMBLES = (function () {
         corrige: "{calcul} = <strong>{r}</strong>.",
         erreurs: [{ si: "card(E) + card(A)", message: "On enlève les éléments de A : c'est une soustraction." }],
         variantes: [
-          { nom: "Calculer card(Ā)", cle: "comp", niveau: "facile",
+          { nom: "Calculer card(Ā)", cle: "comp", poids: 4,
             enonces: ["Dans {E} de {nE} {tous}, l'ensemble A de ceux qui {A} compte {nA} éléments. Quel est le cardinal de Ā ?"] },
-          { nom: "Retrouver card(A)", cle: "inverse", niveau: "difficile",
+          { nom: "Retrouver card(A)", cle: "inverse",
             enonces: ["Dans {E} de {nE} {tous}, on note A l'ensemble de ceux qui {A}. On sait que card(Ā) = {nAbar}. Quel est le cardinal de A ?"] }
         ]
       },
@@ -260,13 +260,13 @@ const AUTOS_ENSEMBLES = (function () {
         reponse: "{r}",
         corrige: "{calcul} = <strong>{r}</strong>.",
         variantes: [
-          { nom: "Calculer card(A ∪ B)", cle: "union", niveau: "facile", poids: 2,
+          { nom: "Calculer card(A ∪ B)", cle: "union", poids: 8,
             enonces: ["Dans {E}, {a} {tous} {A}, {b} {B} et {ab} sont dans les deux cas. Combien de {tous} sont dans au moins un des deux cas ?"],
             erreurs: [{ si: "card(A) + card(B)", message: "Les {ab} qui font les deux ont été comptés deux fois : il faut les enlever une fois." }] },
-          { nom: "Calculer card(A ∩ B)", cle: "inter", niveau: "difficile",
+          { nom: "Calculer card(A ∩ B)", cle: "inter",
             enonces: ["Dans {E}, {a} {tous} {A}, {b} {B}, et {u} sont dans au moins un des deux cas. Combien sont dans les deux cas ?"],
             erreurs: [{ si: "card(A ∪ B) − card(A) − card(B) (signe)", message: "card(A ∩ B) = card(A) + card(B) − card(A ∪ B)." }] },
-          { nom: "Calculer card(B)", cle: "manquant", niveau: "difficile",
+          { nom: "Calculer card(B)", cle: "manquant",
             enonces: ["Dans {E}, {a} {tous} {A}, {ab} sont dans les deux cas, et {u} sont dans au moins un des deux cas. Combien {B} ?"],
             erreurs: [{ si: "card(A ∪ B) − card(A)", message: "Il ne faut pas oublier les {ab} communs : card(B) = card(A ∪ B) − card(A) + card(A ∩ B)." }] }
         ]
@@ -311,10 +311,10 @@ const AUTOS_ENSEMBLES = (function () {
         erreurs: [{ si: "une seule zone (oubli de la zone commune)", message: "N'oublie pas la zone commune aux deux cercles." },
                   { si: "le mauvais ensemble", message: "Relis le symbole : ∩ = la zone commune, ∪ = les deux cercles en entier, Ā = hors de A." }],
         variantes: [
-          { nom: "card(A) ou card(B)", cle: "A", niveau: "facile" },
-          { nom: "card(A ∩ B) ou card(A ∪ B)", cle: "operations", niveau: "facile" },
-          { nom: "Complémentaires", cle: "comp", niveau: "difficile" },
-          { nom: "card(E)", cle: "E", niveau: "facile" }
+          { nom: "card(A) ou card(B)", cle: "A", poids: 4 },
+          { nom: "card(A ∩ B) ou card(A ∪ B)", cle: "operations", poids: 4 },
+          { nom: "Complémentaires", cle: "comp", poids: 3 },
+          { nom: "card(E)", cle: "E", poids: 4 }
         ]
       },
       generer(opts) {

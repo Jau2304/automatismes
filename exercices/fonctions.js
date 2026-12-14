@@ -57,9 +57,9 @@ const AUTOS_FONCTIONS = (function () {
           { si: "(coefficient × x0)² au lieu de coefficient × x0²", message: "Le carré porte seulement sur x : on calcule {x0Rel}² d'abord, puis on multiplie par le coefficient." },
           { si: "erreur de signe sur le terme en x", message: "Attention au signe du terme en x quand x est négatif." }],
         variantes: [
-          { nom: "f affine : ax + b", cle: "affine", niveau: "facile" },
-          { nom: "f(x) = ax² + c", cle: "carre", niveau: "facile" },
-          { nom: "f(x) = ax² + bx + c", cle: "complet", niveau: "difficile" }
+          { nom: "f affine : ax + b", cle: "affine", poids: 2 },
+          { nom: "f(x) = ax² + c", cle: "carre", poids: 2 },
+          { nom: "f(x) = ax² + bx + c", cle: "complet" }
         ]
       },
       generer(opts) {
@@ -101,18 +101,18 @@ const AUTOS_FONCTIONS = (function () {
         trous: { f: "l'expression de f", k: "le nombre dont on cherche l'antécédent", ax: "le terme en x", kb: "k − b", a: "a", aRel: "a entre parenthèses",
                  s: "solution", sHTML: "solution sur deux étages", verif: "vérification « f(s) = … = k »", c: "c avec son signe", s2: "s²", sol: "les deux solutions" },
         variantes: [
-          { nom: "f affine, solution entière", cle: "entier", niveau: "facile",
+          { nom: "f affine, solution entière", cle: "entier", poids: 12,
             enonces: ["Soit f la fonction définie par f(x) = {f}. Déterminer l'antécédent de {k} par f."], reponse: "{s}",
             corrige: "On résout {f} = {k}. {ax} = {k} − {bRel} = {kb}, donc x = {kb} ÷ {aRel} = <strong>{sHTML}</strong>.",
             astuce: "Vérifie : {verif}.",
             erreurs: [{ si: "f(k) (l'image de k)", message: "Tu as calculé l'image de {k}. Un antécédent de {k} est un nombre x tel que f(x) = {k}." },
                       { si: "(k + b) ÷ a", message: "Quand {b} change de côté, il change de signe." }] },
-          { nom: "f affine, solution fractionnaire", cle: "fraction", niveau: "difficile", poids: 2,
+          { nom: "f affine, solution fractionnaire", cle: "fraction",
             enonces: ["Soit f la fonction définie par f(x) = {f}. Déterminer l'antécédent de {k} par f."], reponse: "{s}",
             corrige: "On résout {f} = {k}. {ax} = {k} − {bRel} = {kb}, donc x = {kb} ÷ {aRel} = <strong>{sHTML}</strong>.",
             erreurs: [{ si: "f(k) (l'image de k)", message: "Tu as calculé l'image de {k}. Un antécédent de {k} est un nombre x tel que f(x) = {k}." },
                       { si: "(k + b) ÷ a", message: "Quand {b} change de côté, il change de signe." }] },
-          { nom: "f(x) = x² + c (deux antécédents)", cle: "carre", niveau: "difficile", poids: 3,
+          { nom: "f(x) = x² + c (deux antécédents)", cle: "carre", poids: 2,
             enonces: ["Soit f la fonction définie par f(x) = {f}. Déterminer les antécédents de {k} par f."], reponse: "{sol}",
             consigne: "Donne tous les antécédents, séparés par « ; ».",
             corrige: "On résout {f} = {k}, soit x² = {s2}. Donc x = {s} ou x = −{s}. Réponse : <strong>{sol}</strong>.",
@@ -229,15 +229,15 @@ const AUTOS_FONCTIONS = (function () {
         consigne: "Donne toutes les solutions, séparées par « ; ».",
         reponse: "{sol}",
         variantes: [
-          { nom: "f(x) = 0", cle: "zero", niveau: "facile", poids: 2,
+          { nom: "f(x) = 0", cle: "zero", poids: 5,
             enonces: ["{intro}Résoudre graphiquement l'équation f(x) = 0."],
             corrige: "Les solutions sont les abscisses des points où la courbe coupe l'axe des abscisses : <strong>{sol}</strong>.",
             erreurs: [] },
-          { nom: "f(x) = k", cle: "k", niveau: "facile", poids: 3,
+          { nom: "f(x) = k", cle: "k", poids: 7,
             enonces: ["{intro}Résoudre graphiquement l'équation f(x) = {k}."],
             corrige: "On trace la droite y = {k} ; les solutions sont les abscisses des points d'intersection : <strong>{sol}</strong>.",
             erreurs: [] },
-          { nom: "f(x) = g(x)", cle: "g", niveau: "difficile",
+          { nom: "f(x) = g(x)", cle: "g", poids: 3,
             enonces: ["{intro}On a aussi tracé la droite " + CG + " représentant la fonction g. Résoudre graphiquement l'équation f(x) = g(x)."],
             corrige: "Les solutions sont les abscisses des points d'intersection de " + CF + " et " + CG + " : <strong>{sol}</strong>.",
             erreurs: [{ si: "les ordonnées des points d'intersection", message: "Ce sont les ordonnées des points d'intersection. Les solutions sont leurs abscisses." }] }
@@ -292,7 +292,7 @@ const AUTOS_FONCTIONS = (function () {
           courbe: COURBE,
           k: { role: "second membre (variante 3)", liste: ["une ordonnée d'un point de la courbe, la courbe la traverse (sans la toucher seulement)"] },
           inegalite: { role: "symbole", liste: [">", "≥", "<", "≤"] },
-          tableau: { role: "tableau de signes (variante 1)", liste: ["1 ou 2 valeurs où f s'annule (entiers de −4 à 4)", "signes alternés", "domaine fini en question facile, ℝ (de −∞ à +∞) en question difficile"] }
+          tableau: { role: "tableau de signes (variante 1)", liste: ["1 ou 2 valeurs où f s'annule (entiers de −4 à 4)", "signes alternés", "domaine fini 4 fois sur 5, ℝ (de −∞ à +∞) 1 fois sur 5"] }
         },
         calculs: ["l'ensemble des solutions est calculé à partir des signes"],
         trous: { intro: TROU_INTRO, domaine: "l'intervalle de définition (ou ℝ)", op: "le symbole d'inégalité", k: "le second membre", sol: "les solutions (intervalles)",
@@ -327,7 +327,7 @@ const AUTOS_FONCTIONS = (function () {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), cle = t.V.cle;
         if (cle === "tableau") {
-          const infini = t.difficile, nbZeros = choix([1, 2, 2]);
+          const infini = t.rares, nbZeros = choix([1, 2, 2]);
           let z;
           do { z = [nz(-4, 4), nz(-4, 4)].slice(0, nbZeros).sort(function (u, w) { return u - w; }); } while (nbZeros === 2 && z[0] === z[1]);
           const debut = infini ? -INF : Math.min(z[0] - entier(1, 3), -1), fin = infini ? INF : Math.max(z[z.length - 1] + entier(1, 3), 1);

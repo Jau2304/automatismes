@@ -10,7 +10,7 @@
 
    Pour une classe :
    - visible: true / false sur un thème : il apparaît ou il est grisé (« Bientôt »)
-   - serieBac: true : le thème entre dans la série mélangée (série bac)
+   - serieBac: true : le thème peut entrer dans la série aléatoire
    - automatismes : la liste de ceux de la banque, dans l'ordre voulu.
        tous(AUTOS_PROPORTIONS)               → tous ceux d'un fichier
        tous(AUTOS_SUITES, { "suite-variation": false })
@@ -50,19 +50,24 @@ function pris(banque, ids) {
 // Un automatisme avec des réglages propres à une classe. Réglages possibles :
 //   titre: "…"                  autre titre affiché
 //   actif: false                masqué pour l'instant (pas encore étudié)
-//   partDifficile: 0.3          part des questions difficiles (0.2 par défaut)
+//   bientot: true               affiché grisé « Bientôt » dans le thème, sans question
+//   frequence: 2                fréquence d'apparition dans les séries du thème et les séries
+//                                 aléatoires (1 par défaut : tous les automatismes d'un thème
+//                                 tombent aussi souvent ; 2 = deux fois plus souvent)
 //   variantes: {                une ligne par variante à changer (par son nom de code « cle ») :
 //     "fraction": false,          → variante retirée pour cette classe
-//     "double": { niveau: "facile", poids: 3 }
-//                                 → variante passée en facile, tirée plus souvent
+//     "double": { poids: 3 }      → variante tirée plus souvent (poids 1 par défaut :
+//                                   une variante de poids 3 tombe trois fois plus
+//                                   souvent qu'une variante de poids 1)
 //   }
 // Les variantes non citées restent comme dans la banque.
 function regle(auto, r) {
   const a = Object.create(auto);   // même automatisme, réglages à part
   if (r.titre) a.titre = r.titre;
   if (r.actif === false) a.actif = false;
+  if (r.bientot) a.bientot = true;
+  if (r.frequence !== undefined) a.frequence = r.frequence;
   const m = Object.assign({}, auto.modele);
-  if (r.partDifficile !== undefined) m.partDifficile = r.partDifficile;
   if (r.variantes && m.variantes) {
     Object.keys(r.variantes).forEach(function (cle) {
       if (!m.variantes.some(function (V) { return V.cle === cle; })) throw new Error(auto.id + " : variante inconnue « " + cle + " »");
@@ -89,6 +94,11 @@ const RENOMMAGES = {
 };
 
 
+/* ---------- Automatismes annoncés (« Bientôt »), sans contenu pour l'instant ---------- */
+
+const BIENTOT_MODELISER_INEQUATION = { id: "eq-modeliser-inequation", titre: "Modéliser par une inéquation", bientot: true };
+
+
 /* ---------- Les classes ---------- */
 
 const CLASSES = [
@@ -97,23 +107,24 @@ const CLASSES = [
     id: "1stmg",
     nom: "Première STMG",
     court: "1re STMG",
-    serieMelangee: "Série bac",
-    seriesMelangees: "Séries bac",
+    serieMelangee: "Série aléatoire",
+    seriesMelangees: "Séries aléatoires",
     themes: [
       { id: "proportions", titre: "Proportions et pourcentages", visible: true, serieBac: true, automatismes: tous(AUTOS_PROPORTIONS) },
       { id: "evolutions", titre: "Taux d'évolution", visible: true, serieBac: true, automatismes: tous(AUTOS_EVOLUTIONS) },
       { id: "calcul-numerique", titre: "Calcul numérique", visible: true, serieBac: true, automatismes: tous(AUTOS_CALCUL_NUMERIQUE) },
       { id: "calcul-litteral", titre: "Calcul littéral", visible: true, serieBac: true, automatismes: tous(AUTOS_CALCUL_LITTERAL, {
         "lit-developper": { variantes: { ir: false } },
-        "lit-factoriser": { variantes: { ir: false, parenthese: false } }
-      }) },
+        "lit-factoriser": { variantes: { ir: false, parenthese: false, k: { poids: 8 }, x: { poids: 4 }, kx: { poids: 3 } } }
+      }).concat([regle(pris(AUTOS_ALGEBRE, ["eq-carre"])[0], { variantes: { "x2-racine": false, "simple-racine": false } })]) },
       { id: "fonctions", titre: "Généralités sur les fonctions", visible: true, serieBac: true, automatismes: tous(AUTOS_FONCTIONS) },
       { id: "fonctions-affines", titre: "Fonctions affines et droites", visible: true, serieBac: true, automatismes: tous(AUTOS_FONCTIONS_AFFINES, {
         "aff-quelle-droite": false
       }) },
       { id: "suites", titre: "Suites numériques", visible: true, serieBac: true, automatismes: tous(AUTOS_SUITES, {
         "suite-variation": false,
-        "suite-explicite": { variantes: { quotient: false, "puissance-affine": false } },
+        "suite-algo": false,
+        "suite-explicite": { variantes: { quotient: false, "puissance-affine": false, affine: { poids: 9 }, carre: { poids: 6 }, complet: { poids: 2 }, puissance: { poids: 2 } } },
         "suite-recurrence": { variantes: { "avec-n": false, carre: false } },
         "suite-modeliser": { variantes: { "hausse-ajout": false, "retrait-pourcentage": false } }
       }) },
@@ -126,15 +137,16 @@ const CLASSES = [
     id: "1spe",
     nom: "Première spécialité maths",
     court: "1re Spé maths",
-    serieMelangee: "Série bac",
-    seriesMelangees: "Séries bac",
+    serieMelangee: "Série aléatoire",
+    seriesMelangees: "Séries aléatoires",
     themes: [
       { id: "calcul-numerique", titre: "Calcul numérique", visible: true, serieBac: true, automatismes:
         pris(AUTOS_CALCUL_NUMERIQUE, ["num-fractions-somme", "num-fractions-produit", "num-puissances-10"])
           .concat(tous(AUTOS_NOMBRES, { "num-priorites": false, "num-arrondi": false, "num-scientifique": false })) },
       { id: "calcul-litteral", titre: "Calcul littéral et équations", visible: true, serieBac: true, automatismes:
-        pris(AUTOS_CALCUL_LITTERAL, ["lit-reduire", "lit-developper", "lit-factoriser", "lit-equations"])
-          .concat(pris(AUTOS_ALGEBRE, ["lit-inequations"]), pris(AUTOS_CALCUL_LITTERAL, ["lit-produit-nul", "lit-exprimer"]), pris(AUTOS_ALGEBRE, ["lit-formule"])) },
+        pris(AUTOS_CALCUL_LITTERAL, ["lit-reduire", "lit-developper", "lit-factoriser", "lit-equations", "lit-produit-nul"])
+          .concat(pris(AUTOS_ALGEBRE, ["eq-carre", "eq-quotient-nul", "lit-inequations", "eq-quotients", "eq-identite-remarquable"]),
+                  pris(AUTOS_CALCUL_LITTERAL, ["lit-exprimer"]), pris(AUTOS_ALGEBRE, ["lit-formule"])) },
       { id: "signes", titre: "Signe d'une expression", visible: true, serieBac: true, automatismes:
         pris(AUTOS_FONCTIONS_AFFINES, ["aff-signe"]).concat(pris(AUTOS_ALGEBRE, ["sgn-factorise"])) },
       { id: "proportions", titre: "Proportions et pourcentages", visible: true, serieBac: true, automatismes: tous(AUTOS_PROPORTIONS) },
@@ -144,11 +156,12 @@ const CLASSES = [
         tous(AUTOS_FONCTIONS_AFFINES, { "aff-signe": false }) },
       { id: "second-degre", titre: "Second degré", visible: true, serieBac: true, automatismes: tous(AUTOS_SECOND_DEGRE) },
       { id: "suites", titre: "Suites : généralités", visible: true, serieBac: true, automatismes: tous(AUTOS_SUITES, {
-        "suite-explicite": { partDifficile: 0.35 },
-        "suite-recurrence": { partDifficile: 0.35 },
-        "suite-modeliser": { partDifficile: 0.35 }
+        "suite-explicite": { variantes: { affine: { poids: 9 }, carre: { poids: 6 }, complet: { poids: 2 }, puissance: { poids: 2 }, quotient: { poids: 2 }, "puissance-affine": { poids: 2 } } },
+        "suite-recurrence": { variantes: { ajout: { poids: 4 }, fois: { poids: 4 }, affine: { poids: 4 }, "avec-n": { poids: 1 }, carre: { poids: 1 } } },
+        "suite-modeliser": { variantes: { hausse: { poids: 2 }, baisse: { poids: 2 }, ajout: { poids: 2 }, retrait: { poids: 2 }, mixte: { poids: 1 }, "hausse-ajout": { poids: 1 }, "retrait-pourcentage": { poids: 1 }, double: { poids: 1 } } }
       }) },
-      { id: "suites-ag", titre: "Suites arithmétiques et géométriques", visible: true, serieBac: true, automatismes: tous(AUTOS_SUITES_AG) },
+      { id: "suites-arith", titre: "Suites arithmétiques", visible: true, serieBac: true, automatismes: tous(AUTOS_SUITES_ARITH) },
+      { id: "suites-geo", titre: "Suites géométriques", visible: true, serieBac: true, automatismes: tous(AUTOS_SUITES_GEO) },
       { id: "derivation", titre: "Dérivation", visible: true, serieBac: true, automatismes: tous(AUTOS_DERIVATION) },
       { id: "statistiques", titre: "Statistiques", visible: false, serieBac: false, automatismes: [] },
       { id: "geometrie", titre: "Géométrie", visible: false, serieBac: false, automatismes: [] },
@@ -160,8 +173,8 @@ const CLASSES = [
     id: "2nde",
     nom: "Seconde",
     court: "2de",
-    serieMelangee: "Série mélangée",
-    seriesMelangees: "Séries mélangées",
+    serieMelangee: "Série aléatoire",
+    seriesMelangees: "Séries aléatoires",
     themes: [
       { id: "ensembles", titre: "Généralités sur les ensembles", visible: true, serieBac: true, automatismes: tous(AUTOS_ENSEMBLES) },
       { id: "calcul-numerique", titre: "Calcul numérique", visible: true, serieBac: true, automatismes:
@@ -173,7 +186,9 @@ const CLASSES = [
         pris(AUTOS_NOMBRES, ["num-puissances"]).concat(pris(AUTOS_CALCUL_NUMERIQUE, ["num-puissances-10"]), pris(AUTOS_NOMBRES, ["num-scientifique"]), tous(AUTOS_RACINES)) },
       { id: "ensembles-nombres", titre: "Ensembles de nombres et intervalles", visible: true, serieBac: true, automatismes: tous(AUTOS_ENSEMBLES_NOMBRES) },
       { id: "equations", titre: "Équations et inéquations", visible: true, serieBac: true, automatismes:
-        pris(AUTOS_CALCUL_LITTERAL, ["lit-equations", "lit-produit-nul"]).concat(pris(AUTOS_ALGEBRE, ["eq-carre", "eq-quotient-nul", "lit-inequations", "eq-mise-en-equation"])) },
+        pris(AUTOS_CALCUL_LITTERAL, ["lit-equations", "lit-produit-nul"]).concat(
+          pris(AUTOS_ALGEBRE, ["eq-carre", "eq-quotient-nul", "lit-inequations", "eq-quotients", "eq-identite-remarquable"]),
+          [regle(pris(AUTOS_ALGEBRE, ["eq-mise-en-equation"])[0], { bientot: true }), BIENTOT_MODELISER_INEQUATION]) },
       { id: "reperage", titre: "Repérage dans le plan", visible: true, serieBac: true, automatismes: tous(AUTOS_REPERAGE) }
     ]
   }
@@ -193,7 +208,8 @@ const BANQUE = [
   { id: "nombres", titre: "Nombres (puissances, comparaisons, unités)", automatismes: AUTOS_NOMBRES },
   { id: "algebre", titre: "Algèbre (inéquations, formules, signes)", automatismes: AUTOS_ALGEBRE },
   { id: "second-degre", titre: "Second degré", automatismes: AUTOS_SECOND_DEGRE },
-  { id: "suites-ag", titre: "Suites arithmétiques et géométriques", automatismes: AUTOS_SUITES_AG },
+  { id: "suites-arith", titre: "Suites arithmétiques", automatismes: AUTOS_SUITES_ARITH },
+  { id: "suites-geo", titre: "Suites géométriques", automatismes: AUTOS_SUITES_GEO },
   { id: "derivation", titre: "Dérivation", automatismes: AUTOS_DERIVATION },
   { id: "ensembles", titre: "Ensembles", automatismes: AUTOS_ENSEMBLES },
   { id: "arithmetique", titre: "Arithmétique", automatismes: AUTOS_ARITHMETIQUE },

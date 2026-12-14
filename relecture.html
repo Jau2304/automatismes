@@ -6,10 +6,9 @@
   <meta name="robots" content="noindex">
   <title>Relecture des automatismes</title>
   <meta name="claude:search" content="Page de relecture pour professeur : catalogue des automatismes de mathématiques d'une app d'entraînement de première STMG. Pour chaque automatisme, elle affiche les listes de valeurs, les modèles d'énoncés à trous, les modèles de corrigé, les erreurs reconnues, la fiche de méthode et des exemples mis en page comme sur un téléphone.">
-  <meta name="version-app" content="0.11">
   <script>
     (function () {
-      var v = document.querySelector('meta[name="version-app"]').content;
+      var v = Date.now();
       document.write('<link rel="stylesheet" href="style.css?v=' + v + '">');
     })();
   </script>
@@ -73,7 +72,8 @@
 
   <script>
     (function () {
-      var v = document.querySelector('meta[name="version-app"]').content;
+      var v = Date.now();
+      document.write('<script src="config.js?t=' + v + '"><\/script>');
       [
         "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/nombres.js", "exercices/algebre.js", "exercices/second-degre.js", "exercices/suites-ag.js", "exercices/derivation.js", "exercices/ensembles.js", "exercices/arithmetique.js", "exercices/racines.js", "exercices/ensembles-nombres.js", "exercices/reperage.js", "exercices/classes.js", "rendu.js"].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + v + '"><\/script>');
@@ -105,6 +105,8 @@
     if (typeof v === "number") return M.nombre(v);
     if (typeof v === "function") return "(une expression)";
     if (Array.isArray(v)) {
+      // deux listes (valeurs interdites | solutions) : null = case non concernée
+      if (v.length && (Array.isArray(v[0]) || v[0] === null)) return v.map(function (l) { return l === null ? "(case juste)" : l.length ? l.map(M.nombre).join(" ; ") : "∅"; }).join(" | ");
       if (v.length && typeof v[0] === "object") return M.texteIntervalles(v);
       return v.map(M.nombre).join(" ; ");
     }
@@ -113,7 +115,7 @@
 
   function menu(courant) {
     let h = "<h1>Relecture des automatismes</h1><p class='sous-titre'>Version " +
-      document.querySelector('meta[name="version-app"]').content + " · page réservée au professeur</p>";
+      (typeof CONFIG !== "undefined" ? CONFIG.VERSION : "?") + " · page réservée au professeur</p>";
     BANQUE.forEach(function (th) {
       if (!th.automatismes.length) return;
       h += "<h2>" + echapper(th.titre) + "</h2>";
@@ -167,15 +169,27 @@
     return Object.assign(r, V);
   }
 
-  function proportions(m) {
-    // part de chaque variante parmi les questions faciles / difficiles
-    const p = 1 - 0.2, res = m.variantes.map(function () { return 0; });
-    [[false, p], [true, 1 - p]].forEach(function (x) {
-      let tot = 0;
-      m.variantes.forEach(function (V) { const n = V.niveau || "tous"; if (n === "tous" || (n === "difficile") === x[0]) tot += V.poids || 1; });
-      m.variantes.forEach(function (V, i) { const n = V.niveau || "tous"; if (tot && (n === "tous" || (n === "difficile") === x[0])) res[i] += x[1] * (V.poids || 1) / tot; });
+  // Fréquence d'apparition de l'automatisme dans chaque thème de classe qui l'utilise
+  function frequencesDansThemes(id) {
+    const l = [];
+    CLASSES.forEach(function (c) {
+      c.themes.forEach(function (th) {
+        const actifs = th.automatismes.filter(function (x) { return x.actif !== false && !x.bientot; });
+        const ici = actifs.find(function (x) { return x.id === id; });
+        if (!ici) return;
+        const f = function (x) { return x.frequence === undefined ? 1 : x.frequence; };
+        const tot = actifs.reduce(function (s, x) { return s + f(x); }, 0);
+        l.push(echapper(c.court || c.id) + " (« " + echapper(th.titre) + " ») : ≈ " + Math.round(100 * f(ici) / tot) + " % des questions du thème");
+      });
     });
-    return res;
+    return l.length ? "Fréquence : " + l.join(" · ") : "Utilisé dans aucune classe pour l'instant.";
+  }
+
+  function proportions(m) {
+    // part de chaque variante : son poids divisé par la somme des poids
+    const w = m.variantes.map(function (V) { return V.poids === undefined ? 1 : V.poids; });
+    const tot = w.reduce(function (x, y) { return x + y; }, 0);
+    return w.map(function (x) { return tot ? x / tot : 0; });
   }
 
   function legende(m) {
@@ -201,11 +215,10 @@
     }
     const parts = proportions(m);
     h += '<section class="bloc"><h2>2. Les variantes <small>(chaque question suit une variante, tirée au hasard)</small></h2>' +
-      '<table class="donnees"><tr><th>#</th><th>Variante</th><th>Niveau</th><th>Part des questions</th></tr>' +
+      '<table class="donnees"><tr><th>#</th><th>Variante</th><th>Poids</th><th>Part des questions</th></tr>' +
       m.variantes.map(function (V, i) {
-        const n = V.niveau || "tous";
         return "<tr><td>" + (i + 1) + '</td><td><a href="#' + "v" + (i + 1) + '" class="lien-variante" data-v="' + i + '">' + echapper(V.nom) + "</a></td><td>" +
-          (n === "facile" ? "facile" : n === "difficile" ? '<span class="dif">difficile</span>' : "facile et difficile") + "</td><td>≈ " + Math.round(parts[i] * 100) + " %</td></tr>";
+          (V.poids === undefined ? 1 : V.poids) + "</td><td>≈ " + Math.round(parts[i] * 100) + " %</td></tr>";
       }).join("") + "</table>" +
       (m.format ? '<p class="note" style="margin-top:10px">Format de réponse : ' + echapper(m.format) + "</p>" : "") +
       '<p class="note">Les textes communs à toutes les variantes sont répétés dans chacune, pour pouvoir les lire d\'un bloc.</p>' +
@@ -233,6 +246,8 @@
       '<div class="carte question"><div class="q-auto">' + echapper(titre) + '</div>' +
         '<div class="enonce">' + q.enonce + '</div>' + illustration(q) +
         (consigne(q) ? '<div class="consigne">' + consigne(q) + '</div>' : "") + '</div>' +
+      (q.type === "code" ? '<pre class="code">' + q.code.replace(/§(\d)§/g, function (m0, i) { return '<span class="trou"><span class="saisie">case ' + (Number(i) + 1) + '</span></span>'; }) + '</pre>' : "") +
+      (q.type === "nature" ? '<p class="note">Boutons : ' + q.choix.join(" · ") + ' (puis la raison)</p>' : "") +
       '<div class="saisie ' + (faux ? "faux" : "juste") + '"><span>' + r + '</span></div>' +
       '<div class="bas" style="margin-top:12px"><div class="retour-correction ' + (faux ? "faux" : "juste") + '">' +
         '<div class="rc-titre">' + (faux ? "❌ Pas tout à fait" : "✅ Bonne réponse&nbsp;!") + '</div>' +
@@ -262,19 +277,20 @@
     const m = auto.modele;
     if (m) {
       const groupes = m.variantes ? m.variantes.map(function (V, i) { return { V: fusion(m, V), i: i }; }) : [{ V: m, i: undefined }];
+      // valeurs moins simples (une question sur cinq) : un exemple de plus si le générateur en a
+      const rares = /t\.rares/.test(auto.generer.toString()) ? [false, true] : [false];
       groupes.forEach(function (g) {
-        const niv = g.V.niveau || "tous";
-        const niveaux = niv === "facile" ? [false] : niv === "difficile" ? [true] : (m.variantes ? [false, true] : [false, true]);
         let cols = "";
         g.V.enonces.forEach(function (_, e) {
-          niveaux.forEach(function (diff) {
-            const q = exemple(theme, auto, { variante: g.i, enonce: e, difficile: diff });
+          rares.forEach(function (r) {
+            const q = exemple(theme, auto, { variante: g.i, enonce: e, rares: r });
             if (!q) return;
-            cols += '<div class="exemple-col"><h3>' + (g.V.enonces.length > 1 ? "Énoncé " + (e + 1) + " · " : "") + (diff ? "question difficile" : "question facile") + "</h3>" +
+            const titre = [g.V.enonces.length > 1 ? "Énoncé " + (e + 1) : "", r ? "valeurs moins simples" : ""].filter(Boolean).join(" · ") || "Exemple";
+            cols += '<div class="exemple-col"><h3>' + titre + "</h3>" +
               telephone(q, auto.titre) + listeErreurs(q) + "</div>";
           });
         });
-        const q = exemple(theme, auto, { variante: g.i, enonce: 0, difficile: niv === "difficile" });
+        const q = exemple(theme, auto, { variante: g.i, enonce: 0 });
         if (q && q.erreurs.length) {
           const e = q.erreurs[0];
           cols += '<div class="exemple-col"><h3>Si l\'élève se trompe</h3>' + telephone(q, auto.titre, { saisie: texteValeur(e[0], q), message: e[1] }) + "</div>";
@@ -297,17 +313,18 @@
     const sel = l.find(function (x) { return x.auto.id === id; }) || l.find(function (x) { return x.auto.modele; }) || l[0];
     const th = sel.theme, a = sel.auto, m = a.modele;
     menu(a.id);
-    let h = '<header><div class="id">' + a.id + '</div><h1>' + echapper(a.titre) + '</h1><div class="rel-theme">Thème : ' + echapper(th.titre) + '</div></header>';
+    let h = '<header><div class="id">' + a.id + '</div><h1>' + echapper(a.titre) + '</h1><div class="rel-theme">Thème : ' + echapper(th.titre) + '</div>' +
+      '<div class="rel-theme">' + frequencesDansThemes(a.id) + '</div></header>';
 
     if (m) {
       // Valeurs
-      h += '<section class="bloc"><h2>1. Les valeurs tirées au hasard <small>(environ 4 questions sur 5 avec les valeurs faciles)</small></h2>' +
+      h += '<section class="bloc"><h2>1. Les valeurs tirées au hasard <small>(quand il y a deux listes : environ 4 questions sur 5 avec les valeurs simples)</small></h2>' +
         '<table class="donnees"><tr><th>Nom</th><th>Rôle</th><th>Valeurs possibles</th></tr>';
       Object.keys(m.valeurs).forEach(function (cle) {
         const v = m.valeurs[cle];
         let vals = "";
-        if (v.faciles) vals += '<div class="note">Faciles :</div><div class="valeurs-liste">' + v.faciles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
-        if (v.difficiles) vals += '<div class="note" style="margin-top:6px">Difficiles :</div><div class="valeurs-liste difficiles">' + v.difficiles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
+        if (v.faciles) vals += '<div class="note">Simples :</div><div class="valeurs-liste">' + v.faciles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
+        if (v.difficiles) vals += '<div class="note" style="margin-top:6px">Moins simples (1 fois sur 5) :</div><div class="valeurs-liste difficiles">' + v.difficiles.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";
         if (v.liste) vals += v.liste.length && typeof v.liste[0] === "string"
           ? v.liste.map(function (x) { return "<div>" + echapper(x) + "</div>"; }).join("")
           : '<div class="valeurs-liste">' + v.liste.map(function (x) { return "<span>" + texteValeur(x) + "</span>"; }).join("") + "</div>";

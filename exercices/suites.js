@@ -10,7 +10,9 @@ const AUTOS_SUITES = (function () {
   const { entier, choix, nombre, arrondi, pc } = M;
   const { tirerVariante, fabriquer, rel, poly, nz, de, substitution, valeursTermes, evalPoly, U, F, fracHTML } = OUTILS;
 
-  function plusB(b) { return b >= 0 ? " + " + b : " − " + (-b); }
+  function plusB(b) { return b >= 0 ? " + " + nombre(b) : " − " + nombre(-b); }
+  // texte d'un programme : on protège < et >
+  function echapperCode(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
   return [
 
@@ -39,19 +41,19 @@ const AUTOS_SUITES = (function () {
         erreurs: [{ si: "u_(rang − 1)", message: "C'est {avant} : attention au rang, on remplace n par {r}." },
                   { si: "u_(rang + 1)", message: "C'est {apres} : attention au rang, on remplace n par {r}." }],
         variantes: [
-          { nom: "u_n = an + b", cle: "affine", niveau: "facile", poids: 3 },
-          { nom: "u_n = n² + b", cle: "carre", niveau: "facile", poids: 2 },
-          { nom: "u_n = an² + bn + c", cle: "complet", niveau: "difficile" },
-          { nom: "u_n = k × 2ⁿ", cle: "puissance", niveau: "difficile" },
-          { nom: "u_n = (an + b) / (n + c)", cle: "quotient", niveau: "difficile",
+          { nom: "u_n = an + b", cle: "affine", poids: 9 },
+          { nom: "u_n = n² + b", cle: "carre", poids: 6 },
+          { nom: "u_n = an² + bn + c", cle: "complet" },
+          { nom: "u_n = k × 2ⁿ", cle: "puissance" },
+          { nom: "u_n = (an + b) / (n + c)", cle: "quotient",
             consigne: "Donne un entier ou une fraction irréductible." },
-          { nom: "u_n = k × qⁿ + c", cle: "puissance-affine", niveau: "difficile" }
+          { nom: "u_n = k × qⁿ + c", cle: "puissance-affine" }
         ]
       },
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), v = t.V.cle;
-        const r = t.difficile ? entier(1, 6) : entier(0, 10);
+        const r = t.rares ? entier(1, 6) : entier(0, 10);
         let formule, f, calcul;
         if (v === "quotient") {
           const a = nz(-4, 5), b = nz(-9, 9), c = entier(1, 5);
@@ -100,9 +102,9 @@ const AUTOS_SUITES = (function () {
         <p class="piege"><strong>Piège</strong> : u<sub>n+1</sub> est le terme <strong>suivant</strong> u<sub>n</sub>, pas u<sub>n</sub> + 1.</p>`,
       modele: {
         valeurs: {
-          relation: { role: "u_(n+1) = a × u_n + b", liste: ["« ajout » : a = 1, b de −9 à 9 non nul", "« fois » : a parmi 2, 3, −2 et b = 0", "« affine » : a = 2 ou 3, b de −5 à 5 non nul", "« avec n » (difficile) : u_(n+1) = u_n + kn + b, k de −3 à 3 et b de −5 à 5 non nuls", "« carré » (difficile) : u_(n+1) = u_n² − c, c de 1 à 6, u_0 de −3 à 3"] },
-          depart: { role: "premier terme", liste: ["u_0 de −5 à 8, non nul (en difficile, une fois sur deux, la suite commence à u_1)"] },
-          cible: { role: "terme demandé", liste: ["2 termes après le premier (facile), 3 termes (difficile)"] },
+          relation: { role: "u_(n+1) = a × u_n + b", liste: ["« ajout » : a = 1, b de −9 à 9 non nul", "« fois » : a parmi 2, 3, −2 et b = 0", "« affine » : a = 2 ou 3, b de −5 à 5 non nul", "« avec n » : u_(n+1) = u_n + kn + b, k de −3 à 3 et b de −5 à 5 non nuls", "« carré » : u_(n+1) = u_n² − c, c de 1 à 6, u_0 de −3 à 3"] },
+          depart: { role: "premier terme", liste: ["u_0 de −5 à 8, non nul (une fois sur dix, la suite commence à u_1)"] },
+          cible: { role: "terme demandé", liste: ["2 termes après le premier (4 fois sur 5), 3 termes (1 fois sur 5)"] },
           condition: { role: "condition", liste: ["tous les termes calculés restent entre −300 et 300"] }
         },
         calculs: ["les termes sont calculés un par un"],
@@ -114,12 +116,12 @@ const AUTOS_SUITES = (function () {
         erreurs: [{ si: "le terme précédent", message: "C'est {avant} : il faut appliquer la relation une fois de plus." },
                   { si: "le terme suivant", message: "C'est {apres} : tu as appliqué la relation une fois de trop." }],
         variantes: [
-          { nom: "u_(n+1) = u_n + b", cle: "ajout" },
-          { nom: "u_(n+1) = a × u_n", cle: "fois" },
-          { nom: "u_(n+1) = a × u_n + b", cle: "affine" },
-          { nom: "u_(n+1) = u_n + an + b (avec n)", cle: "avec-n", niveau: "difficile",
+          { nom: "u_(n+1) = u_n + b", cle: "ajout", poids: 6 },
+          { nom: "u_(n+1) = a × u_n", cle: "fois", poids: 6 },
+          { nom: "u_(n+1) = a × u_n + b", cle: "affine", poids: 6 },
+          { nom: "u_(n+1) = u_n + an + b (avec n)", cle: "avec-n",
             astuce: "Attention : dans la relation, n est le rang du terme qu'on utilise (pour calculer u<sub>2</sub>, on prend n = 1)." },
-          { nom: "u_(n+1) = u_n² − c", cle: "carre", niveau: "difficile" }
+          { nom: "u_(n+1) = u_n² − c", cle: "carre" }
         ]
       },
       generer(opts) {
@@ -147,8 +149,8 @@ const AUTOS_SUITES = (function () {
             relation = (a === 1 ? U("n") : nombre(a) + U("n")) + (b ? plusB(b) : "");
             ligne = function (u) { return (a === 1 ? "" : nombre(a) + " × ") + rel(u) + (b ? plusB(b) : ""); };
           }
-          const debut = t.difficile && Math.random() < 0.5 ? 1 : 0;
-          const u0 = forme === "carre" ? nz(-3, 3) : nz(-5, 8), cible = debut + (t.difficile ? 3 : 2);
+          const debut = t.rares && Math.random() < 0.5 ? 1 : 0;
+          const u0 = forme === "carre" ? nz(-3, 3) : nz(-5, 8), cible = debut + (t.rares ? 3 : 2);
           const vals = [u0];
           for (let i = 0; i < cible - debut; i++) vals.push(suivant(vals[i], debut + i));
           if (vals.some(function (w) { return Math.abs(w) > 300; })) continue;
@@ -258,41 +260,41 @@ const AUTOS_SUITES = (function () {
         enonces: ["{qui} compte {u0} {quoi} en 2026. On suppose que {phrase} On note u<sub>n</sub> le nombre {deQuoi} en 2026 + n. Exprimer u<sub>n+1</sub> en fonction de u<sub>n</sub>."],
         reponse: "u<sub>n+1</sub> = {rep}",
         variantes: [
-          { nom: "Hausse en %", cle: "hausse", niveau: "facile",
+          { nom: "Hausse en %", cle: "hausse", poids: 3,
             corrige: "Augmenter de {p} revient à multiplier par {cm} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             astuce: "Pourcentage → coefficient multiplicateur : on multiplie u<sub>n</sub>.",
             erreurs: [{ si: "u + p", message: "Augmenter de {p} n'est pas ajouter {pNombre} : on multiplie par {cm}." },
                       { si: "(p/100) × u", message: "C'est seulement la variation ({p} de u<sub>n</sub>). Le coefficient multiplicateur est {cm}." },
                       { si: "u + p/100", message: "On multiplie par {cm}, on n'ajoute pas {pDecimal}." }] },
-          { nom: "Baisse en %", cle: "baisse", niveau: "facile",
+          { nom: "Baisse en %", cle: "baisse", poids: 3,
             corrige: "Diminuer de {p} revient à multiplier par {cm} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             astuce: "Pourcentage → coefficient multiplicateur : on multiplie u<sub>n</sub>.",
             erreurs: [{ si: "u − p", message: "Diminuer de {p} n'est pas retirer {pNombre} : on multiplie par {cm}." },
                       { si: "(p/100) × u", message: "C'est seulement la variation ({p} de u<sub>n</sub>). Le coefficient multiplicateur est {cm}." },
                       { si: "u − p/100", message: "On multiplie par {cm}, on n'ajoute pas −{pDecimal}." }] },
-          { nom: "Ajout d'un nombre fixe", cle: "ajout", niveau: "facile",
+          { nom: "Ajout d'un nombre fixe", cle: "ajout", poids: 3,
             corrige: "Chaque année on ajoute {k} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             erreurs: [{ si: "(1 + k/100) × u", message: "Ici, c'est un nombre fixe ({k}), pas un pourcentage : on ajoute {k}." },
                       { si: "u − k", message: "Attention au signe : on ajoute {k}." }] },
-          { nom: "Retrait d'un nombre fixe", cle: "retrait", niveau: "facile",
+          { nom: "Retrait d'un nombre fixe", cle: "retrait", poids: 3,
             corrige: "Chaque année on retire {k} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             erreurs: [{ si: "(1 − k/100) × u", message: "Ici, c'est un nombre fixe ({k}), pas un pourcentage : on retire {k}." },
                       { si: "u + k", message: "Attention au signe : on retire {k}." }] },
-          { nom: "Baisse en % puis ajout", cle: "mixte", niveau: "difficile",
+          { nom: "Baisse en % puis ajout", cle: "mixte",
             corrige: "Perdre {p} revient à multiplier par {cm}, puis on ajoute {k} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             astuce: "Pourcentage → coefficient multiplicateur : on multiplie u<sub>n</sub>.",
             erreurs: [{ si: "u − p + k", message: "Une perte de {p} se traduit par une multiplication par {cm}, pas par « − {pNombre} »." },
                       { si: "cm × (u + k)", message: "L'ordre compte : d'abord la baisse de {p}, puis l'ajout de {k}." }] },
-          { nom: "Hausse en % puis ajout", cle: "hausse-ajout", niveau: "difficile",
+          { nom: "Hausse en % puis ajout", cle: "hausse-ajout",
             corrige: "Augmenter de {p} revient à multiplier par {cm}, puis on ajoute {k} : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             astuce: "Deux étapes : d'abord le pourcentage (on multiplie u<sub>n</sub>), puis le nombre fixe (on l'ajoute).",
             erreurs: [{ si: "u + p + k", message: "Une hausse de {p} se traduit par une multiplication par {cm}." },
                       { si: "cm × (u + k)", message: "L'ordre compte : d'abord la hausse de {p}, puis l'ajout de {k}." }] },
-          { nom: "Retrait fixe puis baisse en %", cle: "retrait-pourcentage", niveau: "difficile",
+          { nom: "Retrait fixe puis baisse en %", cle: "retrait-pourcentage",
             corrige: "On retire d'abord {k}, ce qui donne u<sub>n</sub> − {k}, puis on multiplie par {cm} : <strong>u<sub>n+1</sub> = {rep}</strong> (soit {repDev}).",
             astuce: "Quand le pourcentage s'applique après le retrait, il porte sur (u<sub>n</sub> − {k}) : il faut des parenthèses.",
             erreurs: [{ si: "cm × u − k (ordre inversé)", message: "Ici on retire {k} d'abord : le pourcentage s'applique à u<sub>n</sub> − {k}, avec des parenthèses." }] },
-          { nom: "Doublement", cle: "double", niveau: "difficile",
+          { nom: "Doublement", cle: "double",
             corrige: "Doubler, c'est multiplier par 2 : <strong>u<sub>n+1</sub> = {rep}</strong>.",
             erreurs: [{ si: "u + 2", message: "Doubler, c'est multiplier par 2, pas ajouter 2." },
                       { si: "u²", message: "Doubler, c'est multiplier par 2, pas élever au carré." }] }
@@ -372,13 +374,13 @@ const AUTOS_SUITES = (function () {
         corrige: "{calcul}u<sub>n+1</sub> − u<sub>n</sub> = {diff}, qui est {signe} pour tout entier n ≥ 0{raison}. La suite est donc <strong>{sens}</strong>.",
         erreurs: [{ si: "l'inverse", message: "Regarde le signe de u<sub>n+1</sub> − u<sub>n</sub> : {diff} est {signe}." }],
         variantes: [
-          { nom: "Différence donnée", cle: "difference", niveau: "facile",
+          { nom: "Différence donnée", cle: "difference", poids: 4,
             enonces: ["Pour tout entier naturel n, u<sub>n+1</sub> − u<sub>n</sub> = {diff}. Quel est le sens de variation de la suite (u<sub>n</sub>) ?"] },
-          { nom: "u_n = an + b", cle: "affine", niveau: "facile",
+          { nom: "u_n = an + b", cle: "affine", poids: 4,
             enonces: ["La suite (u<sub>n</sub>) est définie pour tout entier naturel n par u<sub>n</sub> = {donnee}. Quel est son sens de variation ?"] },
-          { nom: "Récurrence u_(n+1) = u_n + …", cle: "recurrence", niveau: "difficile",
+          { nom: "Récurrence u_(n+1) = u_n + …", cle: "recurrence",
             enonces: ["La suite (u<sub>n</sub>) est définie par u<sub>0</sub> = {u0} et, pour tout entier naturel n, u<sub>n+1</sub> = {donnee}. Quel est son sens de variation ?"] },
-          { nom: "u_n = ±n² + bn + c", cle: "carre", niveau: "difficile",
+          { nom: "u_n = ±n² + bn + c", cle: "carre",
             enonces: ["La suite (u<sub>n</sub>) est définie pour tout entier naturel n par u<sub>n</sub> = {donnee}. Quel est son sens de variation ?"] }
         ]
       },
@@ -417,6 +419,250 @@ const AUTOS_SUITES = (function () {
         const sens = s > 0 ? "croissante" : "décroissante";
         return fabriquer(t.V, opts, { donnee: donnee, diff: diff, calcul: calcul, signe: s > 0 ? "positif" : "négatif", sens: sens, raison: raison, u0: u0 },
           { type: "choix", choix: ["croissante", "décroissante"], reponse: sens, erreurs: [s > 0 ? "décroissante" : "croissante"] });
+      }
+    },
+
+    /* ---------- 6. Nature d'une suite ---------- */
+    {
+      id: "sag-nature",
+      titre: "Nature d'une suite",
+      fiche: `
+        <p>Une suite est :</p>
+        <ul>
+          <li><strong>arithmétique</strong> de raison r si on passe d'un terme au suivant en <strong>ajoutant</strong> toujours le même nombre r : u<sub>n+1</sub> = u<sub>n</sub> + r. Sa forme explicite est u<sub>n</sub> = u<sub>0</sub> + nr ;</li>
+          <li><strong>géométrique</strong> de raison q si on passe d'un terme au suivant en <strong>multipliant</strong> toujours par le même nombre q : u<sub>n+1</sub> = q × u<sub>n</sub>. Sa forme explicite est u<sub>n</sub> = u<sub>0</sub> × q<sup>n</sup>.</li>
+        </ul>
+        <p><strong>Stratégie</strong> : avec une relation de récurrence, on regarde si l'on ajoute un nombre fixe, ou si l'on multiplie par un nombre fixe (et rien d'autre). Avec une forme explicite, on reconnaît u<sub>0</sub> + nr ou u<sub>0</sub> × q<sup>n</sup>.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : u<sub>n</sub> = 7 − 4n = 7 + n × (−4) : suite arithmétique de raison −4.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : u<sub>n+1</sub> = 2u<sub>n</sub> + 1 : on multiplie par 2 <em>puis</em> on ajoute 1. Ce n'est ni l'une ni l'autre (u<sub>0</sub> = 1 donne 1 ; 3 ; 7 ; 15).</div>
+        <p class="calcul"><strong>Au clavier</strong> : une raison comme ` + F(1, 2) + ` s'écrit 1/2.</p>`,
+      modele: {
+        valeurs: {
+          explicite: { role: "formes explicites", liste: ["a + bn (a de −9 à 20, b de −9 à 9 non nul)", "k × qⁿ (k de 1 à 9, q parmi 2, 3, 5, −2, −3, 1/2, 1/3), parfois qⁿ⁺¹ ou k/qⁿ", "ni l'une ni l'autre : n² + c, 2ⁿ + c, 1/(n + 1), n³"] },
+          recurrence: { role: "relations de récurrence", liste: ["u_(n+1) = u_n ± r", "u_(n+1) = q u_n ou u_n / q", "ni l'une ni l'autre : a u_n + b, u_n + n, u_n², c − u_n"] }
+        },
+        calculs: ["on regarde si l'on ajoute ou si l'on multiplie par un nombre fixe"],
+        trous: { donnee: "la suite", conclusion: "« la suite est arithmétique de raison … » (ou « n'est ni arithmétique ni géométrique »)", justification: "pourquoi", rep: "la réponse attendue" },
+        enonces: ["La suite (u<sub>n</sub>) est définie {donnee}. Quelle est sa nature ?"],
+        reponse: "{rep}",
+        consigne: "Choisis la nature, puis écris la raison si la suite est arithmétique ou géométrique.",
+        corrige: "{justification} : {conclusion}.",
+        erreurs: [{ si: "géométrique au lieu d'arithmétique", message: "On ajoute toujours le même nombre : c'est une suite arithmétique." },
+                  { si: "arithmétique au lieu de géométrique", message: "On multiplie toujours par le même nombre : c'est une suite géométrique." },
+                  { si: "arithmétique ou géométrique au lieu de ni l'une ni l'autre", message: "{justification}." }],
+        variantes: [
+          { nom: "Forme explicite, arithmétique", cle: "explicite-arith", poids: 3 },
+          { nom: "Forme explicite, géométrique", cle: "explicite-geo", poids: 3 },
+          { nom: "Forme explicite, ni l'une ni l'autre", cle: "explicite-ni", poids: 2 },
+          { nom: "Récurrence, arithmétique", cle: "recurrence-arith", poids: 3 },
+          { nom: "Récurrence, géométrique", cle: "recurrence-geo", poids: 3 },
+          { nom: "Récurrence, ni l'une ni l'autre", cle: "recurrence-ni", poids: 2 }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        const NAT = ["arithmétique", "géométrique", "ni l'une ni l'autre"];
+        const un = "u<sub>n</sub>", un1 = "u<sub>n+1</sub>";
+        const par = function (x) { return x < 0 ? "(" + nombre(x) + ")" : nombre(x); };
+        let donnee, nat, raison = null, raisonHTML = "", justification;
+        if (v === "explicite-arith") {
+          const a = entier(-9, 20), b = nz(-9, 9);
+          donnee = "par " + un + " = " + (Math.random() < 0.7 ? nombre(a) + plusB(b) + "n" : (b === 1 ? "" : b === -1 ? "−" : nombre(b)) + "n" + plusB(a));
+          nat = 0; raison = b; raisonHTML = nombre(b);
+          justification = un + " = " + nombre(a) + " + n × " + par(b) + " est de la forme u<sub>0</sub> + nr";
+        } else if (v === "explicite-geo") {
+          const cas = choix(["k", "k", "k", "puissance1", "divise"]);
+          if (cas === "k") {
+            const k = entier(1, 9), q = choix([2, 3, 5, -2, -3, "1/2", "1/3"]);
+            const qv = typeof q === "string" ? 1 / Number(q.slice(2)) : q, qh = typeof q === "string" ? "(" + F(1, q.slice(2)) + ")" : par(q);
+            donnee = "par " + un + " = " + (k === 1 ? "" : k + " × ") + qh + "<sup>n</sup>";
+            raison = qv; raisonHTML = typeof q === "string" ? F(1, q.slice(2)) : nombre(q);
+            justification = un + " est de la forme u<sub>0</sub> × q<sup>n</sup> avec u<sub>0</sub> = " + k + " et q = " + raisonHTML;
+          } else if (cas === "puissance1") {
+            const q = choix([2, 3, 5]);
+            donnee = "par " + un + " = " + q + "<sup>n+1</sup>"; raison = q; raisonHTML = String(q);
+            justification = un + " = " + q + "<sup>n+1</sup> = " + q + " × " + q + "<sup>n</sup> : forme u<sub>0</sub> × q<sup>n</sup> avec q = " + q;
+          } else {
+            const k = choix([3, 5, 7, 10]), q = choix([2, 3]);
+            donnee = "par " + un + " = " + F(k, q + "<sup>n</sup>"); raison = 1 / q; raisonHTML = F(1, q);
+            justification = un + " = " + k + " × (" + F(1, q) + ")<sup>n</sup> : forme u<sub>0</sub> × q<sup>n</sup> avec q = " + F(1, q);
+          }
+          nat = 1;
+        } else if (v === "explicite-ni") {
+          const cas = choix(["carre", "puiss", "inverse", "cube"]);
+          if (cas === "carre") { const c = entier(-5, 5); donnee = "par " + un + " = n²" + (c ? plusB(c) : ""); justification = "u<sub>0</sub> = " + nombre(c) + ", u<sub>1</sub> = " + nombre(1 + c) + ", u<sub>2</sub> = " + nombre(4 + c) + " : on ajoute 1 puis 3, et on ne multiplie pas toujours par le même nombre"; }
+          else if (cas === "puiss") { const c = nz(-5, 5); donnee = "par " + un + " = 2<sup>n</sup>" + plusB(c); justification = "u<sub>0</sub> = " + nombre(1 + c) + ", u<sub>1</sub> = " + nombre(2 + c) + ", u<sub>2</sub> = " + nombre(4 + c) + " : on ajoute 1 puis 2, et le quotient n'est pas constant (à cause du " + plusB(c).trim() + ")"; }
+          else if (cas === "inverse") { donnee = "par " + un + " = " + F(1, "n + 1"); justification = "u<sub>0</sub> = 1, u<sub>1</sub> = " + F(1, 2) + ", u<sub>2</sub> = " + F(1, 3) + " : ni écart constant, ni quotient constant"; }
+          else { donnee = "par " + un + " = n³"; justification = "u<sub>0</sub> = 0, u<sub>1</sub> = 1, u<sub>2</sub> = 8 : ni écart constant, ni quotient constant"; }
+          nat = 2;
+        } else if (v === "recurrence-arith") {
+          const u0 = entier(-5, 20), r = nz(-9, 9);
+          donnee = "par u<sub>0</sub> = " + nombre(u0) + " et " + (Math.random() < 0.8 ? un1 + " = " + un + plusB(r) : un1 + " − " + un + " = " + nombre(r));
+          nat = 0; raison = r; raisonHTML = nombre(r);
+          justification = "On ajoute " + nombre(r) + " à chaque rang";
+        } else if (v === "recurrence-geo") {
+          const u0 = entier(1, 20), cas = choix(["fois", "fois", "divise"]);
+          if (cas === "fois") { const q = choix([2, 3, 4, -2, -3, 0.5]); donnee = "par u<sub>0</sub> = " + u0 + " et " + un1 + " = " + nombre(q) + un; raison = q; raisonHTML = nombre(q); justification = "On multiplie par " + nombre(q) + " à chaque rang"; }
+          else { const q = choix([2, 3, 4]); donnee = "par u<sub>0</sub> = " + u0 + " et " + un1 + " = " + F(un, q); raison = 1 / q; raisonHTML = F(1, q); justification = "Diviser par " + q + ", c'est multiplier par " + F(1, q) + " à chaque rang"; }
+          nat = 1;
+        } else {
+          const u0 = entier(1, 5), cas = choix(["affine", "n", "carre", "moins"]);
+          if (cas === "affine") { const a = choix([2, 3, -2]), b = nz(-5, 5); donnee = "par u<sub>0</sub> = " + u0 + " et " + un1 + " = " + nombre(a) + un + plusB(b); justification = "On multiplie par " + nombre(a) + " puis on ajoute " + nombre(b) + " : ce n'est ni ajouter un nombre fixe, ni seulement multiplier"; }
+          else if (cas === "n") { donnee = "par u<sub>0</sub> = " + u0 + " et " + un1 + " = " + un + " + n"; justification = "On ajoute n, qui change à chaque rang : ce n'est pas un nombre fixe"; }
+          else if (cas === "carre") { donnee = "par u<sub>0</sub> = " + (u0 + 1) + " et " + un1 + " = " + un + "²"; justification = "On élève au carré : on ne multiplie pas toujours par le même nombre"; }
+          else { const c = entier(3, 9); donnee = "par u<sub>0</sub> = " + u0 + " et " + un1 + " = " + c + " − " + un; justification = "On prend l'opposé puis on ajoute " + c + " : ni ajouter un nombre fixe, ni seulement multiplier"; }
+          nat = 2;
+        }
+        const nature = NAT[nat];
+        const rep = nature + (raison !== null ? ", raison " + raisonHTML : "");
+        const erreurs = nat === 0 ? [NAT[1], null, null] : nat === 1 ? [null, NAT[0], null] : [null, null, NAT[0]];
+        const conclusion = nat === 2 ? "la suite n'est <strong>ni arithmétique ni géométrique</strong>" : "la suite est <strong>" + nature + " de raison " + raisonHTML + "</strong>";
+        const q = fabriquer(t.V, opts, { donnee: donnee, conclusion: conclusion, justification: justification, rep: rep },
+          { type: "nature", choix: NAT, reponse: { nature: nature, raison: raison }, erreurs: erreurs,
+            saisieAttendue: nature + "|" + (raison !== null ? (Number.isInteger(raison) ? String(raison) : raisonHTML.replace(/<[^>]+>/g, " ").trim().replace(/\s+/g, "/")) : "") });
+        // la troisième erreur (ni l'une ni l'autre) concerne aussi « géométrique »
+        if (nat === 2) q.erreurs.push([NAT[1], q.erreurs.length ? q.erreurs[q.erreurs.length - 1][1] : justification + "."]);
+        q.aideRaison = nat === 2 ? null : "La nature est bonne, mais pas la raison : " + justification.charAt(0).toLowerCase() + justification.slice(1) + ".";
+        return q;
+      }
+    },
+
+    /* ---------- 7. Suites et algorithmes ---------- */
+    {
+      id: "suite-algo",
+      titre: "Suites et algorithmes",
+      fiche: `
+        <p>Trois programmes Python à connaître, pour une suite définie par u<sub>0</sub> et u<sub>n+1</sub> = f(u<sub>n</sub>).</p>
+        <div class="exemple"><strong>Calculer u<sub>n</sub></strong> (ici u<sub>0</sub> = 5 et u<sub>n+1</sub> = 2u<sub>n</sub> − 3) :
+<pre class="code"><span class="mot">def</span> terme(n):
+    u = 5
+    <span class="mot">for</span> i <span class="mot">in</span> range(n):
+        u = 2*u - 3
+    <span class="mot">return</span> u</pre>
+          La boucle tourne n fois : on passe de u<sub>0</sub> à u<sub>n</sub>.</div>
+        <div class="exemple"><strong>Somme des n premiers termes</strong> u<sub>0</sub> + u<sub>1</sub> + … + u<sub>n−1</sub> :
+<pre class="code"><span class="mot">def</span> somme(n):
+    u = 5
+    s = 0
+    <span class="mot">for</span> i <span class="mot">in</span> range(n):
+        s = s + u
+        u = 2*u - 3
+    <span class="mot">return</span> s</pre>
+          s part de 0 ; à chaque tour, on ajoute le terme u, puis on passe au terme suivant.</div>
+        <div class="exemple"><strong>Seuil</strong> : premier rang n tel que u<sub>n</sub> ≥ 1000 :
+<pre class="code"><span class="mot">def</span> seuil():
+    u = 5
+    n = 0
+    <span class="mot">while</span> u &lt; 1000:
+        u = 2*u - 3
+        n = n + 1
+    <span class="mot">return</span> n</pre>
+          La boucle tourne <strong>tant que</strong> la condition est vraie : on écrit donc le contraire de ce qu'on cherche (u &lt; 1000 pour trouver u<sub>n</sub> ≥ 1000).</div>
+        <p class="calcul"><strong>Au clavier</strong> : on multiplie avec *, et on compare avec &lt;, &lt;=, &gt;, &gt;=.</p>`,
+      modele: {
+        valeurs: {
+          suites: { role: "la suite", liste: ["arithmétique : u_0 de 0 à 20, r de −9 à 9 non nul", "géométrique : u_0 de 1 à 10, q parmi 2, 3, 0.5", "u_(n+1) = a u_n + b : a parmi 2, 3, 0.5, b de −5 à 5 non nul"] },
+          programmes: { role: "programmes", liste: ["terme de rang n (for), somme des n premiers termes (for), seuil (while)", "1 à 3 cases à compléter (parfois 1, souvent 2)"] },
+          seuils: { role: "seuils", liste: ["100, 500, 1000, 2000 (suite croissante), 1, 0.1, 0 (suite décroissante)"] }
+        },
+        calculs: ["les cases sont comparées en valeur : u = u + 3 et u = 3 + u sont acceptés"],
+        trous: { suite: "la définition de la suite", but: "ce que fait le programme", programme: "le programme complété", explication: "l'explication", cases: "le contenu attendu des cases" },
+        enonces: ["La suite (u<sub>n</sub>) est définie par {suite}. {but} Complète le programme."],
+        reponse: "{cases}",
+        consigne: "Touche une case pour la remplir.",
+        corrige: "{programme}{explication}",
+        variantes: [
+          { nom: "Calculer le terme de rang n", cle: "terme", poids: 3 },
+          { nom: "Somme des n premiers termes", cle: "somme", poids: 3 },
+          { nom: "Seuil (boucle while)", cle: "seuil", poids: 4 }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        // la suite
+        let u0, maj, majF, defSuite, croissante, genre = choix(["arith", "geo", "affine"]);
+        if (genre === "arith") {
+          u0 = entier(0, 20); const r = v === "seuil" ? entier(2, 9) * (Math.random() < 0.7 ? 1 : -1) : nz(-9, 9);
+          maj = r > 0 ? "u + " + r : "u - " + (-r); majF = function (e) { return e.u + r; }; croissante = r > 0;
+          defSuite = "u<sub>0</sub> = " + u0 + " et u<sub>n+1</sub> = u<sub>n</sub>" + plusB(r);
+        } else if (genre === "geo") {
+          u0 = entier(1, 10); const q = choix([2, 3, 0.5]);
+          maj = (q === 0.5 ? "0.5" : q) + "*u"; majF = function (e) { return q * e.u; }; croissante = q > 1;
+          defSuite = "u<sub>0</sub> = " + u0 + " et u<sub>n+1</sub> = " + nombre(q) + "u<sub>n</sub>";
+        } else {
+          // pour un seuil, a > 1 et u_0 au-dessus du point fixe −b/(a − 1) : la suite croît vers +∞
+          u0 = entier(1, 10); const a = v === "seuil" ? choix([2, 3]) : choix([2, 3, 0.5]), b = nz(-5, 5);
+          maj = (a === 0.5 ? "0.5" : a) + "*u " + (b > 0 ? "+ " + b : "- " + (-b)); majF = function (e) { return a * e.u + b; }; croissante = a > 1;
+          if (a > 1 && u0 <= -b / (a - 1)) u0 = Math.ceil(-b / (a - 1)) + entier(1, 5);
+          defSuite = "u<sub>0</sub> = " + u0 + " et u<sub>n+1</sub> = " + nombre(a) + "u<sub>n</sub>" + plusB(b);
+        }
+        const M_ = function (txt) { return '<span class="mot">' + txt + "</span>"; };
+        const lignes = [], parties = [], candidats = [];
+        // une ligne : texte avant la case, la case (réponse, partie), texte après
+        const trou = function (avant, rep, partie, apres) { return { avant: avant, rep: rep, partie: partie, apres: apres || "" }; };
+        const fixe = function (txt) { return { fixe: txt }; };
+        const aideMaj = "À chaque tour, u doit devenir le terme suivant : u<sub>n+1</sub> = " + defSuite.split("u<sub>n+1</sub> = ")[1] + ".";
+        const partMaj = { genre: "expr", lettres: ["u"], reponseFonction: majF, aide: aideMaj };
+        let but, explication;
+        if (v === "terme") {
+          but = "La fonction terme(n) doit renvoyer u<sub>n</sub>.";
+          lignes.push(fixe(M_("def") + " terme(n):"),
+            trou("    u = ", String(u0), { genre: "expr", lettres: [], reponseFonction: function () { return u0; }, aide: "Au départ, u vaut u<sub>0</sub> = " + u0 + "." }),
+            trou("    " + M_("for") + " i " + M_("in") + " range(", "n", { genre: "expr", lettres: ["n"], reponseFonction: function (e) { return e.n; }, aide: "La boucle doit tourner n fois pour passer de u<sub>0</sub> à u<sub>n</sub>." }, "):"),
+            trou("        u = ", maj, partMaj),
+            fixe("    " + M_("return") + " u"));
+          explication = "On part de u = u<sub>0</sub> ; chacun des n tours de boucle remplace u par le terme suivant, donc à la fin u = u<sub>n</sub>.";
+        } else if (v === "somme") {
+          but = "La fonction somme(n) doit renvoyer la somme des n premiers termes u<sub>0</sub> + u<sub>1</sub> + … + u<sub>n−1</sub>.";
+          lignes.push(fixe(M_("def") + " somme(n):"),
+            trou("    u = ", String(u0), { genre: "expr", lettres: [], reponseFonction: function () { return u0; }, aide: "Au départ, u vaut u<sub>0</sub> = " + u0 + "." }),
+            trou("    s = ", "0", { genre: "expr", lettres: [], reponseFonction: function () { return 0; }, aide: "Avant d'ajouter des termes, la somme vaut 0." }),
+            fixe("    " + M_("for") + " i " + M_("in") + " range(n):"),
+            trou("        s = ", "s + u", { genre: "expr", lettres: ["s", "u"], reponseFonction: function (e) { return e.s + e.u; }, aide: "À chaque tour, on ajoute le terme u à la somme s : s = s + u." }),
+            trou("        u = ", maj, partMaj),
+            fixe("    " + M_("return") + " s"));
+          explication = "s commence à 0 ; à chaque tour, on ajoute le terme courant u à s, puis u devient le terme suivant.";
+        } else {
+          const S = croissante ? choix([100, 500, 1000, 2000]) : choix([1, 0.1]);
+          const large = Math.random() < 0.6;   // « ≥ S » (ou « ≤ S ») ; sinon « > S » (ou « < S »)
+          const cherche = croissante ? (large ? "u<sub>n</sub> ≥ " : "u<sub>n</sub> &gt; ") + nombre(S) : (large ? "u<sub>n</sub> ≤ " : "u<sub>n</sub> &lt; ") + nombre(S);
+          const op = croissante ? (large ? "<" : "<=") : (large ? ">" : ">=");
+          const Stxt = String(S);
+          but = "La fonction seuil() doit renvoyer le premier rang n tel que " + cherche + ".";
+          lignes.push(fixe(M_("def") + " seuil():"),
+            trou("    u = ", String(u0), { genre: "expr", lettres: [], reponseFonction: function () { return u0; }, aide: "Au départ, u vaut u<sub>0</sub> = " + u0 + "." }),
+            trou("    n = ", "0", { genre: "expr", lettres: [], reponseFonction: function () { return 0; }, aide: "Au départ, on est au rang 0." }),
+            trou("    " + M_("while") + " ", "u " + op + " " + Stxt, { genre: "condition", lettres: ["u"], op: op, gauche: function (e) { return e.u; }, droite: function () { return S; },
+              aide: "La boucle tourne tant que la condition est vraie : elle doit continuer tant que " + cherche.replace("u<sub>n</sub>", "u") + " est faux, c'est-à-dire tant que u " + op.replace("<=", "≤").replace(">=", "≥").replace("<", "&lt;").replace(">", "&gt;") + " " + nombre(S) + "." }, ":"),
+            trou("        u = ", maj, partMaj),
+            trou("        n = ", "n + 1", { genre: "expr", lettres: ["n"], reponseFonction: function (e) { return e.n + 1; }, aide: "n compte les tours : il augmente de 1 à chaque fois (n = n + 1)." }),
+            fixe("    " + M_("return") + " n"));
+          explication = "La boucle s'arrête dès que " + cherche + " ; n compte le nombre de tours, c'est le rang cherché.";
+        }
+        // choix des cases : 1 (souvent), 2 ou 3 parmi les lignes à trou ; la mise à jour de u ou la condition en priorité
+        const aTrou = lignes.map(function (l, i) { return l.fixe === undefined ? i : -1; }).filter(function (i) { return i >= 0; });
+        const nb = choix([1, 1, 2, 2, 2, 3]);
+        const prioritaires = aTrou.filter(function (i) { return lignes[i].partie === partMaj || lignes[i].partie.genre === "condition" || /s \+ u/.test(lignes[i].rep); });
+        let choisis = [choix(prioritaires.length ? prioritaires : aTrou)];
+        const reste = M.melanger(aTrou.filter(function (i) { return choisis.indexOf(i) < 0; }));
+        choisis = choisis.concat(reste.slice(0, nb - 1)).sort(function (x, y) { return x - y; });
+        let k = 0;
+        const code = lignes.map(function (l, i) {
+          if (l.fixe !== undefined) return l.fixe;
+          if (choisis.indexOf(i) >= 0) { parties.push(l.partie); return l.avant + "§" + (k++) + "§" + echapperCode(l.apres); }
+          return l.avant + echapperCode(l.rep) + echapperCode(l.apres);
+        }).join("\n");
+        const complet = '<pre class="code">' + lignes.map(function (l, i) {
+          if (l.fixe !== undefined) return l.fixe;
+          return l.avant + (choisis.indexOf(i) >= 0 ? "<strong class=\"rempli\">" + echapperCode(l.rep) + "</strong>" : echapperCode(l.rep)) + echapperCode(l.apres);
+        }).join("\n") + "</pre>";
+        const lettresClavier = v === "somme" ? ["u", "s", "n"] : v === "seuil" ? ["u", "n"] : ["u", "n"];
+        const cases = choisis.map(function (i, j) { return (choisis.length > 1 ? "case " + (j + 1) + " : " : "") + "<code>" + echapperCode(lignes[i].rep) + "</code>"; }).join(" · ");
+        return fabriquer(t.V, opts, { suite: defSuite, but: but, programme: complet, explication: explication, cases: cases },
+          { type: "code", code: code, parties: parties, lettres: lettresClavier, erreurs: [],
+            saisieAttendue: choisis.map(function (i) { return lignes[i].rep; }).join("|") });
       }
     }
   ];

@@ -8,7 +8,7 @@
 
 const AUTOS_CALCUL_LITTERAL = (function () {
   const { entier, choix, nombre, pgcd, arrondi, cap, melanger } = M;
-  const { tirerVariante, fabriquer, F, fracTexte, fracHTML, rel, termes, poly, fonctionPoly, affine, nz } = OUTILS;
+  const { tirerVariante, fabriquer, F, fracTexte, fracHTML, rel, termes, poly, fonctionPoly, affine, nz, etapes, phraseEtape, premierDegre, valeurX } = OUTILS;
 
   function coefX(a) { return a === 1 ? "x" : a === -1 ? "−x" : nombre(a) + "x"; }
   function signeNombre(b) { return b >= 0 ? " + " + b : " − " + (-b); }
@@ -41,12 +41,12 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         corrige: "On regroupe les termes de même nature : {groupes} = <strong>{res}</strong>.",
         format: "expression : la forme réduite est contrôlée (une expression égale mais non réduite est signalée sans être comptée fausse)",
         variantes: [
-          { nom: "Termes en x et nombres", cle: "facile", niveau: "facile",
+          { nom: "Termes en x et nombres", cle: "facile", poids: 4,
             astuces: { selon: "les coefficients", carte: [
               { cle: "un", quand: "un terme s'écrit x ou −x", texte: "x, c'est 1x." },
               { cle: "autre", quand: "sinon", texte: null }] },
             erreurs: [] },
-          { nom: "Avec des termes en x²", cle: "difficile", niveau: "difficile",
+          { nom: "Avec des termes en x²", cle: "difficile",
             astuce: "x² et x sont deux « familles » différentes : on ne regroupe qu'à l'intérieur d'une même famille.",
             erreurs: [{ si: "x² et x regroupés ensemble", message: "On ne regroupe pas x² avec x : ce ne sont pas des termes de même nature." }] }
         ]
@@ -111,27 +111,27 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         reponse: "{res}",
         format: "expression : la forme développée réduite est contrôlée",
         variantes: [
-          { nom: "k(ax + b)", cle: "simple", niveau: "facile", poids: 2,
+          { nom: "k(ax + b)", cle: "simple", poids: 8,
             corrige: "{k} × {ax} + {k} × {bRel} = <strong>{res}</strong>.",
             astuces: { selon: "le signe de b", carte: [
               { cle: "signes", quand: "b < 0", texte: "Règle des signes : {k} × {bRel} = {kb}." },
               { cle: "autre", quand: "b > 0", texte: null }] },
             erreurs: [{ si: "kax + b (b oublié)", message: "Le facteur {k} multiplie tous les termes de la parenthèse, y compris {b}." },
                       { si: "erreur de signe sur k × b", message: "Attention au signe : {kRel} × {bRel} = {kb}." }] },
-          { nom: "x(ax + b)", cle: "x", niveau: "facile",
+          { nom: "x(ax + b)", cle: "x", poids: 4,
             corrige: "x × {ax} + x × {bRel} = <strong>{res}</strong>.",
             astuce: "x × x = x².",
             erreurs: [{ si: "ax + b (x oublié)", message: "x × x = x² : il faut multiplier chaque terme par x." }] },
-          { nom: "−k(ax + b)", cle: "neg", niveau: "difficile",
+          { nom: "−k(ax + b)", cle: "neg",
             corrige: "{kRel} × {ax} + {kRel} × {bRel} = <strong>{res}</strong>.",
             astuce: "Règle des signes : {kRel} × {bRel} = {kb}.",
             erreurs: [{ si: "kax + b (b oublié)", message: "Le facteur {k} multiplie tous les termes de la parenthèse, y compris {b}." },
                       { si: "erreur de signe sur k × b", message: "Attention au signe : {kRel} × {bRel} = {kb}." }] },
-          { nom: "Double distributivité", cle: "double", niveau: "difficile", poids: 2,
+          { nom: "Double distributivité", cle: "double", poids: 2,
             corrige: "{ax} × x + {ax} × {qRel} + {pRel} × x + {pRel} × {qRel} = {quatre} = <strong>{res}</strong>.",
             astuce: "Chaque terme de la première parenthèse multiplie chaque terme de la seconde : 4 produits, puis on réduit.",
             erreurs: [{ si: "ax² + pq (produits croisés oubliés)", message: "Il manque les deux produits « croisés » : {ax} × {qRel} et {pRel} × x." }] },
-          { nom: "Identités remarquables", cle: "ir", poids: 2,
+          { nom: "Identités remarquables", cle: "ir", poids: 10,
             corrige: "On utilise {formule} : {expr} = {detail} = <strong>{res}</strong>.",
             astuce: "(a + b)² = a² + 2ab + b² · (a − b)² = a² − 2ab + b² · (a + b)(a − b) = a² − b².",
             erreurs: [{ si: "a² + b² ou a² − b² (double produit oublié)", message: "Il manque le double produit 2 × {A} × {B} : un carré de somme n'est pas la somme des carrés." },
@@ -212,26 +212,26 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         format: "expression : la forme factorisée est contrôlée ; une factorisation incomplète (on peut encore factoriser) est signalée sans être comptée fausse",
         astuce: "Vérifie en développant : {facto} = {expr}.",
         variantes: [
-          { nom: "Facteur numérique : kax + kb", cle: "k", niveau: "facile", poids: 2,
+          { nom: "Facteur numérique : kax + kb", cle: "k", poids: 6,
             enonces: ["Factoriser : {expr}."],
             corrige: "Facteur commun : {k} (car {t1} = {k} × {ax} et {t2abs} = {k} × {babs}). Donc {expr} = <strong>{facto}</strong>.",
             erreurs: [{ si: "k(ax + kb) (second terme non divisé)", message: "Il faut diviser chaque terme par {k}, y compris {kb}." }] },
-          { nom: "Facteur x : ax² + bx", cle: "x", niveau: "facile",
+          { nom: "Facteur x : ax² + bx", cle: "x", poids: 3,
             enonces: ["Factoriser : {expr}."],
             corrige: "Facteur commun : x (car {t1x} et {t2x}). Donc {expr} = <strong>{facto}</strong>.",
             erreurs: [] },
-          { nom: "Identités remarquables", cle: "ir", poids: 2,
+          { nom: "Identités remarquables", cle: "ir", poids: 8,
             enonces: ["Factoriser : {expr}."],
             corrige: "On reconnaît {formule} : {expr} = {detail} = <strong>{facto}</strong>.",
             astuce: "a² − b² = (a − b)(a + b) · a² + 2ab + b² = (a + b)² · a² − 2ab + b² = (a − b)².",
             erreurs: [{ si: "(a − b)² au lieu de (a − b)(a + b)", message: "a² − b² se factorise en (a − b)(a + b), pas en (a − b)²." },
                       { si: "signe dans la parenthèse faux", message: "Regarde le signe du double produit : il donne le signe dans la parenthèse." }] },
-          { nom: "Facteur commun entre parenthèses", cle: "parenthese", niveau: "difficile",
+          { nom: "Facteur commun entre parenthèses", cle: "parenthese",
             enonces: ["Factoriser : {expr}."],
             corrige: "Le facteur commun est ({fc}) : {expr} = ({fc})[({f2}) {op} {k}] = <strong>{facto}</strong>.",
             astuce: "Le facteur commun peut être une parenthèse entière : on l'écrit une fois devant, puis on met entre crochets ce qui reste.",
             erreurs: [] },
-          { nom: "Facteur kx : kax² + kbx", cle: "kx", niveau: "difficile",
+          { nom: "Facteur kx : kax² + kbx", cle: "kx",
             enonces: ["Factoriser le plus possible : {expr}."],
             corrige: "Facteur commun : {k}x (le nombre {k} et la lettre x sont dans les deux termes). Donc {expr} = <strong>{facto}</strong>.",
             erreurs: [] }
@@ -289,95 +289,107 @@ const AUTOS_CALCUL_LITTERAL = (function () {
     /* ---------- 4. Équations du premier degré ---------- */
     {
       id: "lit-equations",
-      titre: "Résoudre une équation du premier degré",
+      titre: "Équation du premier degré",
       fiche: `
-        <p>On isole x en faisant la même opération des deux côtés du signe = :</p>
-        <p class="exemple"><strong>Exemples</strong><br>
-          3x − 4 = 11 → 3x = 11 + 4 = 15 → x = 15 ÷ 3 = 5<br>
-          3x − 4 = x + 6 → 3x − x = 6 + 4 → 2x = 10 → x = 5<br>
-          144/x = 9 → 9x = 144 → x = 144 ÷ 9 = 16</p>
-        <p class="calcul"><strong>Calculer de tête</strong><br>
-          Un terme qui change de côté change de signe : −4 devient +4.<br>
-          On termine en divisant par le nombre devant x.<br>
-          Vérifie en remplaçant x par ta solution.</p>
-        <p class="piege"><strong>Piège</strong> : 3x = 15 donne x = 15 ÷ 3, pas 15 × 3 ni 15 − 3.</p>`,
+        <p>On peut effectuer la même opération aux deux membres d'une équation :</p>
+        <ul>
+          <li>ajouter ou soustraire une quantité ;</li>
+          <li>multiplier ou diviser par une quantité non nulle.</li>
+        </ul>
+        <p><strong>Stratégie</strong> : on isole l'inconnue x dans le membre de gauche.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre 3x − 4 = 11.` +
+          etapes([["3x − 4", "11"], phraseEtape("ajouter", "4"), ["3x", "15"], phraseEtape("diviser", "3"), ["x", "5"]]) +
+          `L'ensemble des solutions est &#123;5&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre 5x + 2 = 2x − 7.` +
+          etapes([["5x + 2", "2x − 7"], phraseEtape("soustraire", "2x"), ["3x + 2", "−7"], phraseEtape("soustraire", "2"), ["3x", "−9"], phraseEtape("diviser", "3"), ["x", "−3"]]) +
+          `L'ensemble des solutions est &#123;−3&#125;.</div>
+        <div class="exemple"><strong>Exemple 3, avec des fractions</strong> : on commence par multiplier les deux membres par le dénominateur (s'il y en a plusieurs, par un multiple commun) pour faire disparaître les fractions. Résoudre ` + F("3x − 1", "4") + ` = 2.` +
+          etapes([[F("3x − 1", "4"), "2"], phraseEtape("multiplier", "4"), ["3x − 1", "8"], phraseEtape("ajouter", "1"), ["3x", "9"], phraseEtape("diviser", "3"), ["x", "3"]]) +
+          `L'ensemble des solutions est &#123;3&#125;.</div>
+        <p class="calcul"><strong>Vérifier sa solution</strong><br>
+          On remplace x par la solution trouvée dans l'équation de départ : les deux membres doivent être égaux.<br>
+          Exemple 2 : 5 × (−3) + 2 = −13 et 2 × (−3) − 7 = −13 ✔</p>`,
       modele: {
         valeurs: {
-          ax_b: { role: "ax + b = c (variantes 1 et 3)", liste: ["a de 2 à 9", "b de −15 à 15, non nul", "variante 1 : solution entière de −9 à 9", "variante 3 : c de −20 à 20 choisi pour que la solution ne soit pas entière"] },
-          ax: { role: "ax = c (variante 2)", liste: ["a de 2 à 9", "solution entière de −9 à 9, non nulle"] },
-          deux: { role: "ax + b = cx + d (variante 4)", liste: ["a de 2 à 9, c de 1 à 8, a ≠ c", "b de −12 à 12", "solution entière de −8 à 8"] },
-          quotient: { role: "a/x = b (variante 5)", liste: ["b de 2 à 9", "solution de 2 à 12 (parfois négative)", "a = b × solution"] }
+          a: { role: "coefficient de x à gauche", liste: ["de −10 à 10, non nul (variante 2 : sauf 1)"] },
+          b: { role: "nombre à gauche", liste: ["de −19 à 19, non nul"] },
+          c1: { role: "membre de droite c (variantes 1 et 3)", liste: ["de −19 à 19", "variante 1 : choisi pour que la solution soit un entier (non nul)", "variante 3 : choisi pour que la solution ne soit pas entière"] },
+          s2: { role: "solution (variante 2, ax = c)", liste: ["entier de −10 à 10, non nul ; c = a × solution"] },
+          cd: { role: "membre de droite cx + d (variantes 4 à 7)", liste: ["c de −10 à 10, non nul, avec a − c de −10 à 10, non nul", "d non nul, avec b − d de −19 à 19, non nul", "variantes 4 et 6 : solution entière ; variantes 5 et 7 : solution non entière"] },
+          k: { role: "coefficient de x² des deux côtés (variantes 6 et 7)", liste: ["de −19 à 19, non nul, le même dans les deux membres"] },
+          fractions: { role: "variantes 8 à 11 (coefficients fractionnaires)", liste: ["dénominateurs de 2 à 6, fractions irréductibles", "variante 8 : (ax + b)/q = c ; variante 9 : (a/q)x + b = c ; variante 10 : (a/q)x + b/r = c ; variante 11 : (ax + b)/q = (cx + d)/r", "solution entière"] }
         },
-        calculs: ["les nombres de l'énoncé sont calculés à partir de la solution choisie"],
-        trous: { gauche: "membre de gauche", droite: "membre de droite", a: "a", b: "b", c: "c", d: "d", s: "la solution", sHTML: "la solution (fraction sur deux étages)",
-                 sRel: "la solution entre parenthèses si négative", operation: "« soustrait 5 » ou « ajoute 5 »", cb: "c − b", bSigne: "« + b » ou « − |b| »", bTexte: "« +5 » ou « −5 »",
-                 c2x: "le terme cx de droite", ac: "a − c", acRel: "a − c entre parenthèses", db: "d − b", bRel: "b entre parenthèses",
-                 verifG: "calcul de vérification à gauche", verifD: "calcul de vérification à droite", frac: "la fraction a/x" },
+        calculs: ["les nombres de l'énoncé sont calculés pour que la solution soit entière ou non selon la variante"],
+        sousModeles: [{ trou: "etapes", titre: "Phrases écrites entre deux lignes du calcul", carte: OUTILS.PHRASES_ETAPES }],
+        trous: { gauche: "membre de gauche", droite: "membre de droite", aRel: "le nombre devant x à la fin", c: "c (variante 2 : le membre de droite)", mult: "le nombre par lequel on multiplie (variantes 8 à 11)",
+                 etapes: "le calcul ligne par ligne, avec entre deux lignes l'opération faite (voir le tableau des phrases)", ens: "l'ensemble des solutions, par exemple {5}",
+                 bTerme: "le nombre seul à gauche, avec son signe (+5 ou −5)", bEtape: "l'opération qui l'élimine (« on soustrait 5 aux deux membres »)", ligneB: "la ligne obtenue après cette opération",
+                 cTerme: "le terme en x de droite", cEtape: "l'opération qui l'élimine", ligneC: "la ligne obtenue après cette opération" },
         reponse: "{s}",
+        consigne: "Donne la solution (entier ou fraction irréductible).",
+        corrige: "{etapes}L'ensemble des solutions est <strong>{ens}</strong>.",
         variantes: [
-          { nom: "ax + b = c, solution entière", cle: "simple", niveau: "facile", poids: 2,
-            enonces: ["Résoudre : {gauche} = {c}."], consigne: "Donne la valeur de x (entier ou fraction irréductible).",
-            corrige: "On {operation} des deux côtés : {a}x = {cb}. Puis on divise par {a} : x = {cb} ÷ {a} = <strong>{sHTML}</strong>.",
-            astuce: "Vérifie : {a} × {sRel}{bSigne} = {c}.",
-            erreurs: [{ si: "(c + b) ÷ a", message: "Quand {bTexte} change de côté, il change de signe." },
-                      { si: "(c − b) × a", message: "On divise par {a}, on ne multiplie pas." },
-                      { si: "c − b", message: "Il reste à diviser par {a}." }] },
-          { nom: "ax = c", cle: "ax", niveau: "facile",
-            enonces: ["Résoudre : {a}x = {c}."], consigne: "Donne la valeur de x.",
-            corrige: "On divise par {a} : x = {c} ÷ {a} = <strong>{s}</strong>.",
-            astuce: "Vérifie : {a} × {sRel} = {c}.",
-            erreurs: [{ si: "c − a", message: "On divise par {a}, on ne soustrait pas." },
-                      { si: "c × a", message: "On divise par {a}, on ne multiplie pas." }] },
-          { nom: "ax + b = c, solution fractionnaire", cle: "fraction", niveau: "difficile",
-            enonces: ["Résoudre : {gauche} = {c}."], consigne: "Donne la valeur de x (entier ou fraction irréductible).",
-            corrige: "On {operation} des deux côtés : {a}x = {cb}. Puis on divise par {a} : x = {cb} ÷ {a} = <strong>{sHTML}</strong>.",
-            erreurs: [{ si: "(c + b) ÷ a", message: "Quand {bTexte} change de côté, il change de signe." },
-                      { si: "(c − b) × a", message: "On divise par {a}, on ne multiplie pas." },
-                      { si: "c − b", message: "Il reste à diviser par {a}." }] },
-          { nom: "ax + b = cx + d", cle: "deux", niveau: "difficile",
-            enonces: ["Résoudre : {gauche} = {droite}."], consigne: "Donne la valeur de x (entier ou fraction irréductible).",
-            corrige: "On regroupe les x à gauche et les nombres à droite : {a}x − {c2x} = {d} − {bRel}, soit {ac}x = {db}. Donc x = {db} ÷ {acRel} = <strong>{s}</strong>.",
-            astuce: "Vérifie : à gauche {verifG}, à droite {verifD}.",
-            erreurs: [{ si: "(d − b) ÷ (a + c)", message: "Quand {c2x} passe à gauche, il change de signe : {a}x − {c2x}." },
-                      { si: "(d + b) ÷ (a − c)", message: "Quand {b} passe à droite, il change de signe." }] },
-          { nom: "a/x = b", cle: "quotient", niveau: "difficile",
-            enonces: ["Résoudre : {frac} = {b}."], consigne: "Donne la valeur de x.",
-            corrige: "On multiplie les deux côtés par x : {b}x = {a}. Donc x = {a} ÷ {b} = <strong>{s}</strong>.",
-            astuce: "Vérifie : {a} ÷ {sRel} = {b}.",
-            erreurs: [{ si: "a × b", message: "Si {a} ÷ x = {b}, alors x = {a} ÷ {b}." },
-                      { si: "b ÷ a", message: "C'est {a} ÷ {b}, pas {b} ÷ {a}." }] }
+          { nom: "ax + b = c, solution entière", cle: "simple", poids: 20,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeB", si: "(c + b) ÷ a", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." },
+                      { code: "multiplie", si: "(c − b) × a", message: "On divise les deux membres par {aRel}, on ne multiplie pas." },
+                      { code: "oubliDivision", si: "c − b", message: "Il reste à diviser les deux membres par {aRel}." }] },
+          { nom: "ax = c", cle: "ax", poids: 8,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "soustrait", si: "c − a", message: "On divise les deux membres par {aRel}, on ne soustrait pas." },
+                      { code: "multiplie", si: "c × a", message: "On divise les deux membres par {aRel}, on ne multiplie pas." },
+                      { code: "inverse", si: "a ÷ c", message: "On divise {c} par {aRel}, pas l'inverse." }] },
+          { nom: "ax + b = c, solution fractionnaire", cle: "fraction", poids: 8,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeB", si: "(c + b) ÷ a", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." },
+                      { code: "multiplie", si: "(c − b) × a", message: "On divise les deux membres par {aRel}, on ne multiplie pas." },
+                      { code: "inverse", si: "a ÷ (c − b)", message: "On divise le membre de droite par {aRel}, pas l'inverse." }] },
+          { nom: "ax + b = cx + d, solution entière", cle: "deux", poids: 20,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeC", si: "(d − b) ÷ (a + c)", message: "Pour éliminer {cTerme} du membre de droite, {cEtape} : on obtient {ligneC}." },
+                      { code: "signeB", si: "(d + b) ÷ (a − c)", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "ax + b = cx + d, solution fractionnaire", cle: "deux-fraction", poids: 12,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeC", si: "(d − b) ÷ (a + c)", message: "Pour éliminer {cTerme} du membre de droite, {cEtape} : on obtient {ligneC}." },
+                      { code: "signeB", si: "(d + b) ÷ (a − c)", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "kx² + ax + b = kx² + cx + d, solution entière", cle: "carre", poids: 8,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeC", si: "(d − b) ÷ (a + c)", message: "Pour éliminer {cTerme} du membre de droite, {cEtape} : on obtient {ligneC}." },
+                      { code: "signeB", si: "(d + b) ÷ (a − c)", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "kx² + ax + b = kx² + cx + d, solution fractionnaire", cle: "carre-fraction", poids: 4,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeC", si: "(d − b) ÷ (a + c)", message: "Pour éliminer {cTerme} du membre de droite, {cEtape} : on obtient {ligneC}." },
+                      { code: "signeB", si: "(d + b) ÷ (a − c)", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "(ax + b)/q = c", cle: "sur-k", poids: 6,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "oubliMultDroite", si: "le membre de droite n'est pas multiplié par q", message: "On multiplie les deux membres par {mult}, donc aussi le membre de droite." },
+                      { code: "signeB", si: "erreur de signe sur b", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "(a/q)x + b = c", cle: "coef-fraction", poids: 5,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeB", si: "erreur de signe sur b", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "(a/q)x + b/r = c", cle: "coefs-fractions", poids: 4,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeB", si: "erreur de signe sur b", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] },
+          { nom: "(ax + b)/q = (cx + d)/r", cle: "deux-quotients", poids: 5,
+            enonces: ["Résoudre : {gauche} = {droite}."],
+            erreurs: [{ code: "signeC", si: "erreur de signe sur cx", message: "Pour éliminer {cTerme} du membre de droite, {cEtape} : on obtient {ligneC}." },
+                      { code: "signeB", si: "erreur de signe sur b", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }] }
         ]
       },
       generer(opts) {
         opts = opts || {};
-        const t = tirerVariante(this.modele, opts), cle = t.V.cle;
-        if (cle === "ax") {
-          const a = entier(2, 9), s = nz(-9, 9), c = a * s;
-          return fabriquer(t.V, opts, { a: String(a), c: nombre(c), s: nombre(s), sRel: rel(s) }, { type: "fraction", reponse: s, erreurs: [c - a, c * a] });
-        }
-        if (cle === "simple" || cle === "fraction") {
-          const a = entier(2, 9), b = nz(-15, 15);
-          let s, c;
-          if (cle === "simple") { s = nz(-9, 9); c = a * s + b; }
-          else { do { c = entier(-20, 20); } while ((c - b) % a === 0); s = (c - b) / a; }
-          return fabriquer(t.V, opts, {
-            gauche: affine(a, b), a: String(a), c: nombre(c), cb: nombre(c - b), s: fracTexte(c - b, a), sHTML: fracHTML(c - b, a),
-            sRel: Number.isInteger(s) ? rel(s) : "", operation: b > 0 ? "soustrait " + b : "ajoute " + (-b), bSigne: signeNombre(b), bTexte: b > 0 ? "+" + b : nombre(b)
-          }, { type: "fraction", reponse: s, erreurs: [arrondi((c + b) / a), arrondi((c - b) * a), c - b] });
-        }
-        if (cle === "deux") {
-          let a, c2;
-          do { a = entier(2, 9); c2 = entier(1, 8); } while (a === c2);
-          const s = nz(-8, 8), b = nz(-12, 12), d = (a - c2) * s + b;
-          return fabriquer(t.V, opts, {
-            gauche: affine(a, b), droite: affine(c2, d), a: String(a), c2x: c2 === 1 ? "x" : c2 + "x", d: nombre(d), bRel: rel(b), b: nombre(b),
-            ac: String(a - c2), acRel: rel(a - c2), db: nombre(d - b), s: nombre(s),
-            verifG: a + " × " + rel(s) + signeNombre(b) + " = " + nombre(a * s + b), verifD: c2 + " × " + rel(s) + signeNombre(d) + " = " + nombre(c2 * s + d)
-          }, { type: "fraction", reponse: s, erreurs: [arrondi((d - b) / (a + c2)), arrondi((d + b) / (a - c2))] });
-        }
-        const b = entier(2, 9), s = entier(2, 12) * choix([1, 1, -1]), a = b * s;
-        return fabriquer(t.V, opts, { frac: F(nombre(a), "x"), a: nombre(a), b: String(b), s: nombre(s), sRel: rel(s) },
-          { type: "fraction", reponse: s, erreurs: [a * b, arrondi(b / a)] });
+        const t = tirerVariante(this.modele, opts), r = premierDegre(t.V.cle, "=");
+        const A = r.A, B = r.B, C = r.C, D = r.D, ac = r.ac, s = r.solution;
+        // valeurs des erreurs reconnues (gardées seulement si elles existent et diffèrent de la réponse)
+        const err = function (x) { return isFinite(x) && Math.abs(x - s) > 1e-9 ? x : null; };
+        const valeurs = {
+          signeB: B ? err((D + B) / ac) : null, signeC: C ? err((D - B) / (A + C)) : null,
+          multiplie: err((D - B) * ac), oubliDivision: ac !== 1 ? err(D - B) : null, soustrait: err(D - A), inverse: err(ac / (D - B)),
+          oubliMultDroite: r.mult ? err((D / r.mult - B) / ac) : null
+        };
+        return fabriquer(t.V, opts, Object.assign({}, r, {
+          c: nombre(D), mult: r.mult ? nombre(r.mult) : "", s: fracTexte(r.num, r.den), ens: "&#123;" + fracHTML(r.num, r.den) + "&#125;"
+        }), { type: "fraction", reponse: s, erreurs: t.V.erreurs.map(function (e) { return valeurs[e.code]; }) });
       }
     },
 
@@ -404,57 +416,57 @@ const AUTOS_CALCUL_LITTERAL = (function () {
         trous: { a: "a", c: "c", y1: "valeur de y quand x = 1", cible: "la lettre à exprimer" },
         format: "expression avec les lettres de la question ; toute écriture équivalente est acceptée",
         variantes: [
-          { nom: "ax + y = c", cle: "ax+y", niveau: "facile",
+          { nom: "ax + y = c", cle: "ax+y", poids: 7,
             enonces: ["On a {a}x + y = {c}. Exprimer y en fonction de x."], reponse: "{c} − {a}x",
             consigne: "Écris seulement l'expression de y (sans « y = »).",
             corrige: "On soustrait {a}x des deux côtés : y = <strong>{c} − {a}x</strong>.",
             astuce: "Vérifie avec x = 1 : ton expression donne y = {y1}, et on a bien {a} × 1 + {y1} = {c}.",
             erreurs: [{ si: "c + ax", message: "Quand {a}x change de côté, il change de signe : y = {c} − {a}x." }] },
-          { nom: "y − ax = c", cle: "y-ax", niveau: "facile",
+          { nom: "y − ax = c", cle: "y-ax", poids: 7,
             enonces: ["On a y − {a}x = {c}. Exprimer y en fonction de x."], reponse: "{a}x + {c}",
             consigne: "Écris seulement l'expression de y (sans « y = »).",
             corrige: "On ajoute {a}x des deux côtés : y = <strong>{a}x + {c}</strong>.",
             astuce: "Vérifie avec x = 1 : ton expression donne y = {y1}, et on a bien {y1} − {a} × 1 = {c}.",
             erreurs: [{ si: "c − ax", message: "Quand −{a}x change de côté, il devient +{a}x." }] },
-          { nom: "y + c = ax", cle: "y+c", niveau: "facile",
+          { nom: "y + c = ax", cle: "y+c", poids: 7,
             enonces: ["On a y + {c} = {a}x. Exprimer y en fonction de x."], reponse: "{a}x − {c}",
             consigne: "Écris seulement l'expression de y (sans « y = »).",
             corrige: "On soustrait {c} des deux côtés : y = <strong>{a}x − {c}</strong>.",
             astuce: "Vérifie avec x = 1 : ton expression donne y = {y1}, et on a bien {y1} + {c} = {a} × 1.",
             erreurs: [{ si: "ax + c", message: "Quand +{c} change de côté, il devient −{c}." }] },
-          { nom: "x + ay = c", cle: "x+ay", niveau: "difficile",
+          { nom: "x + ay = c", cle: "x+ay",
             enonces: ["On a x + {a}y = {c}. Exprimer y en fonction de x."], reponse: "({c} − x)/{a}",
             consigne: "Écris seulement l'expression de y (sans « y = »).",
             corrige: "On soustrait x des deux côtés : {a}y = {c} − x. Puis on divise par {a} : y = <strong>{fracRep}</strong>.",
             astuce: "Une écriture équivalente est acceptée, par exemple {cSurA} − x/{a}.",
             erreurs: [{ si: "c − x", message: "Il reste à diviser par {a}." },
                       { si: "(c + x) ÷ a", message: "Quand x change de côté, il change de signe." }] },
-          { nom: "Prix TTC : P = 1,2 × H", cle: "ttc", niveau: "difficile",
+          { nom: "Prix TTC : P = 1,2 × H", cle: "ttc",
             enonces: ["Le prix TTC P d'un article est donné par P = 1,2 × H, où H est le prix hors taxes. Exprimer H en fonction de P."],
             reponse: "P/1,2", consigne: "Écris seulement l'expression de H (sans « H = »). Utilise les touches de lettres au-dessus du clavier.",
             corrige: "On divise les deux côtés par 1,2 : H = <strong>{fracRep}</strong>.",
             erreurs: [{ si: "1,2 × P", message: "1,2 multiplie H : pour isoler H, on divise par 1,2." },
                       { si: "P − 1,2", message: "1,2 multiplie H : on divise par 1,2, on ne le soustrait pas." }] },
-          { nom: "Recette : R = p × q", cle: "recette", niveau: "difficile",
+          { nom: "Recette : R = p × q", cle: "recette",
             enonces: ["La recette R d'une vente est donnée par R = p × q, où p est le prix unitaire et q la quantité vendue. Exprimer q en fonction de R et p."],
             reponse: "R/p", consigne: "Écris seulement l'expression de q (sans « q = »). Utilise les touches de lettres au-dessus du clavier.",
             corrige: "On divise les deux côtés par p : q = <strong>{fracRep}</strong>.",
             erreurs: [{ si: "R × p", message: "p multiplie q : pour isoler q, on divise par p." },
                       { si: "p ÷ R", message: "C'est R divisé par p (et pas l'inverse)." }] },
-          { nom: "Bénéfice : B = R − C", cle: "benefice", niveau: "difficile",
+          { nom: "Bénéfice : B = R − C", cle: "benefice",
             enonces: ["Le bénéfice B d'une entreprise est donné par B = R − C, où R est la recette et C le coût. Exprimer C en fonction de R et B."],
             reponse: "R − B", consigne: "Écris seulement l'expression de C (sans « C = »). Utilise les touches de lettres au-dessus du clavier.",
             corrige: "On ajoute C et on soustrait B des deux côtés : C = <strong>R − B</strong>.",
             erreurs: [{ si: "B − R", message: "Attention au signe : C = R − B." },
                       { si: "R + B", message: "Attention : B passe de l'autre côté avec un signe −." }] },
-          { nom: "Placement : C = P(1 + t)", cle: "taux", niveau: "difficile",
+          { nom: "Placement : C = P(1 + t)", cle: "taux",
             enonces: ["Un capital P placé au taux t pendant un an devient C = P(1 + t). Exprimer P en fonction de C et t."],
             reponse: "C/(1 + t)", consigne: "Écris seulement l'expression de P (sans « P = »). Utilise les touches de lettres au-dessus du clavier.",
             corrige: "P est multiplié par (1 + t) : on divise les deux côtés par (1 + t). P = <strong>{fracRep}</strong>.",
             erreurs: [{ si: "C(1 + t)", message: "On divise par (1 + t), on ne multiplie pas." },
                       { si: "C/1 + t (parenthèses oubliées)", message: "Il faut des parenthèses : C/(1 + t)." },
                       { si: "C − 1 − t", message: "(1 + t) multiplie P : on divise par (1 + t)." }] },
-          { nom: "Périmètre : P = 2a + 2b", cle: "perimetre", niveau: "difficile",
+          { nom: "Périmètre : P = 2a + 2b", cle: "perimetre",
             enonces: ["Le périmètre d'un rectangle de côtés a et b est P = 2a + 2b. Exprimer a en fonction de P et b."],
             reponse: "(P − 2b)/2", consigne: "Écris seulement l'expression de a (sans « a = »). Utilise les touches de lettres au-dessus du clavier.",
             corrige: "On soustrait 2b : 2a = P − 2b. Puis on divise par 2 : a = <strong>{fracRep}</strong>, ou encore P/2 − b.",
@@ -496,89 +508,91 @@ const AUTOS_CALCUL_LITTERAL = (function () {
       }
     },
 
-    /* ---------- 6. Équation produit nul et x² = a ---------- */
+    /* ---------- 6. Équation produit nul ---------- */
     {
       id: "lit-produit-nul",
-      titre: "Équation produit nul et x² = a",
+      titre: "Équation produit nul",
       fiche: `
-        <p><strong>Équation produit nul</strong> : un produit est nul si et seulement si l'un de ses facteurs est nul.</p>
+        <p>Un produit est nul si et seulement si l'un au moins de ses facteurs est nul :</p>
         <div class="formule">A × B = 0 ⟺ A = 0 ou B = 0</div>
-        <p class="exemple"><strong>Exemples</strong><br>
-          (x − 2)(x + 5) = 0 → x − 2 = 0 ou x + 5 = 0 → x = 2 ou x = −5<br>
-          x(x − 4) = 0 → x = 0 ou x = 4</p>
-        <p><strong>Équation x² = a</strong> (avec a &gt; 0) : deux solutions, √a et −√a.</p>
-        <p class="exemple">x² = 16 → x = 4 ou x = −4 (car 4² = 16 et (−4)² = 16)</p>
-        <p class="calcul"><strong>Calculer de tête</strong><br>
-          Pour x − 2 = 0, cherche le nombre qui annule : 2. Pour x + 5 = 0 : −5.<br>
-          Carrés à connaître : 4, 9, 16, 25, 36, 49, 64, 81, 100.</p>
-        <p class="piege"><strong>Pièges</strong> : x − 2 = 0 donne x = 2 (et pas −2). Pour x² = 16, il ne faut pas oublier la solution négative.</p>`,
+        <p><strong>Stratégie</strong> : on écrit que chaque facteur est nul, puis on résout chacune de ces équations du premier degré.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre (x − 2)(x + 5) = 0.<br>
+          x − 2 = 0 ou x + 5 = 0<br>
+          x = 2 ou x = −5<br>
+          L'ensemble des solutions est &#123;−5 ; 2&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre x(3x − 4) = 0.<br>
+          x = 0 ou 3x − 4 = 0<br>
+          x = 0 ou 3x = 4<br>
+          x = 0 ou x = ` + F(4, 3) + `<br>
+          L'ensemble des solutions est &#123;0 ; ` + F(4, 3) + `&#125;.</div>
+        <p class="calcul"><strong>Avec trois facteurs</strong>, même principe : chacun des trois peut être nul, donc on trouve trois solutions.</p>`,
       modele: {
         valeurs: {
-          produit: { role: "(x − p)(x − q) = 0 (variante 1)", liste: ["p et q de −9 à 9, non nuls, différents"] },
-          x: { role: "x(x − p) = 0 (variante 2)", liste: ["p de −9 à 9, non nul"] },
-          carre: { role: "x² = a et x² − a = 0 (variantes 3 et 4)", liste: ["a = k², k de 2 à 10"] },
-          affine: { role: "(ax + b)(x + c) = 0 (variante 5)", liste: ["a = 2 ou 3", "b et c de −9 à 9, non nuls"] }
+          facteurs: { role: "facteurs ax + b", liste: ["a de −6 à 6, non nul ; b de −12 à 12 ; a et b sans diviseur commun", "variante 1 : a = 1 ; variante 2 : un facteur x ; variantes 3 et 4 : un ou deux facteurs avec a ≠ 1 ; variante 5 : trois facteurs"] },
+          solutions: { role: "solutions", liste: ["toutes différentes (jamais deux fois le même facteur)", "entières ou fractionnaires"] }
         },
-        calculs: ["les solutions sont choisies d'abord, l'équation est construite à partir d'elles"],
-        trous: { f1: "premier facteur", f2: "second facteur", p: "première solution", q: "seconde solution", sol: "les solutions séparées par « ; »",
-                 a: "a (le carré)", k: "k (la racine)", a2: "coefficient de x", mb: "−b", s1: "solution fractionnaire", s1HTML: "la même, sur deux étages" },
+        calculs: ["les solutions sont les nombres qui annulent chaque facteur"],
+        trous: { produit: "le produit de facteurs", nuls: "« facteur = 0 ou facteur = 0 »", isole: "la ligne intermédiaire « ax = −b » (si besoin)", valeurs: "« x = … ou x = … »",
+                 sol: "les solutions séparées par « ; » (réponse)", ens: "l'ensemble des solutions", f: "un facteur où l'erreur se produit", fs: "la solution de ce facteur" },
+        enonces: ["Résoudre : {produit} = 0."],
         reponse: "{sol}",
-        format: "solutions séparées par « ; », dans n'importe quel ordre ; une liste incomplète est signalée",
+        consigne: "Donne les solutions séparées par « ; ».",
+        corrige: "Un produit est nul si et seulement si l'un de ses facteurs est nul :<br>{nuls}<br>{isole}{valeurs}<br>L'ensemble des solutions est <strong>{ens}</strong>.",
+        erreurs: [{ code: "signes", si: "les opposés des solutions", message: "Attention aux signes : {f} = 0 donne x = {fs}." },
+                  { code: "division", si: "−b au lieu de −b/a", message: "Pour {f} = 0, il faut encore diviser par le nombre devant x : x = {fs}." },
+                  { code: "zero", si: "la solution 0 oubliée", message: "Le facteur x est nul pour x = 0 : 0 est aussi une solution." }],
         variantes: [
-          { nom: "(x − p)(x − q) = 0", cle: "produit", niveau: "facile", poids: 2,
-            enonces: ["Résoudre : ({f1})({f2}) = 0."],
-            corrige: "Un produit est nul si l'un de ses facteurs est nul : {f1} = 0 ou {f2} = 0, donc x = {p} ou x = {q}. Réponse : <strong>{sol}</strong>.",
-            astuce: "Pour {f1} = 0, on cherche le nombre qui annule : {p}.",
-            erreurs: [{ si: "les opposés des solutions", message: "Attention aux signes : {f1} = 0 donne x = {p}." }] },
-          { nom: "x(x − p) = 0", cle: "x", niveau: "facile",
-            enonces: ["Résoudre : x({f2}) = 0."],
-            corrige: "x = 0 ou {f2} = 0, donc x = 0 ou x = {q}. Réponse : <strong>{sol}</strong>.",
-            astuce: "Le premier facteur est x lui-même : x = 0 est une solution.",
-            erreurs: [{ si: "0 et −p", message: "Attention au signe : {f2} = 0 donne x = {q}." },
-                      { si: "p seulement", message: "x = 0 est aussi une solution (le facteur x)." }] },
-          { nom: "x² = a", cle: "x2", niveau: "facile",
-            enonces: ["Résoudre : x² = {a}."],
-            corrige: "x = {k} ou x = −{k}, car {k}² = {a} et (−{k})² = {a}. Réponse : <strong>{sol}</strong>.",
-            astuce: "On cherche les nombres dont le carré vaut {a} : il y en a deux, opposés.",
-            erreurs: [{ si: "k seulement", message: "N'oublie pas la solution négative : (−{k})² = {a} aussi." },
-                      { si: "a ÷ 2", message: "x² = x × x, pas 2 × x." }] },
-          { nom: "x² − a = 0", cle: "x2-a", niveau: "difficile",
-            enonces: ["Résoudre : x² − {a} = 0."],
-            corrige: "x² − {a} = 0 ⟺ x² = {a}. x = {k} ou x = −{k}, car {k}² = {a} et (−{k})² = {a}. Réponse : <strong>{sol}</strong>.",
-            astuce: "On cherche les nombres dont le carré vaut {a} : il y en a deux, opposés.",
-            erreurs: [{ si: "k seulement", message: "N'oublie pas la solution négative : (−{k})² = {a} aussi." },
-                      { si: "a ÷ 2", message: "x² = x × x, pas 2 × x." }] },
-          { nom: "(ax + b)(x + c) = 0", cle: "affine", niveau: "difficile",
-            enonces: ["Résoudre : ({f1})({f2}) = 0."],
-            corrige: "{f1} = 0 ou {f2} = 0. Donc {a2}x = {mb}, soit x = {s1HTML}, ou x = {q}. Réponse : <strong>{sol}</strong>.",
-            astuce: "Pour {f1} = 0 : on résout comme une équation du premier degré (on divise par {a2} à la fin).",
-            erreurs: [{ si: "−b et −c (division par a oubliée)", message: "Pour {f1} = 0, il faut encore diviser par {a2}." },
-                      { si: "b/a et c (erreur de signes)", message: "Attention aux signes." }] }
+          { nom: "(x − p)(x − q) = 0", cle: "produit", poids: 4 },
+          { nom: "x(ax + b) = 0", cle: "x", poids: 2 },
+          { nom: "(ax + b)(x + c) = 0", cle: "affine", poids: 3 },
+          { nom: "(ax + b)(cx + d) = 0", cle: "deux-affines", poids: 2 },
+          { nom: "Trois facteurs", cle: "trois", poids: 1 }
         ]
       },
       generer(opts) {
         opts = opts || {};
-        const t = tirerVariante(this.modele, opts), cle = t.V.cle;
-        const sol = function (l) { return l.map(function (v) { return typeof v === "string" ? v : nombre(v); }).join(" ; "); };
-        if (cle === "produit") {
-          let p, q;
-          do { p = nz(-9, 9); q = nz(-9, 9); } while (p === q);
-          return fabriquer(t.V, opts, { f1: affine(1, -p), f2: affine(1, -q), p: nombre(p), q: nombre(q), sol: sol([p, q]) },
-            { type: "solutions", reponse: [p, q], erreurs: [[-p, -q]] });
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        // un facteur : [a, b] pour ax + b
+        const facteur = function (unitaire) {
+          for (;;) {
+            const a = unitaire ? 1 : nz(-6, 6), b = entier(-12, 12);
+            if (!unitaire && (Math.abs(a) < 2 || b === 0 || pgcd(Math.abs(a), Math.abs(b)) !== 1)) continue;
+            if (unitaire && b === 0) continue;
+            return [a, b];
+          }
+        };
+        let fs;
+        for (;;) {
+          if (v === "produit") fs = [facteur(true), facteur(true)];
+          else if (v === "x") { fs = [[1, 0], choix([facteur(true), facteur(false), facteur(false)])]; if (fs[1][0] === 1) fs[1] = [-1, fs[1][1]]; }
+          else if (v === "affine") fs = melanger([facteur(false), facteur(true)]);
+          else if (v === "deux-affines") fs = [facteur(false), facteur(false)];
+          else fs = melanger([facteur(true), facteur(true), choix([[1, 0], facteur(false)])]);
+          const r = fs.map(function (f) { return -f[1] / f[0]; });
+          if (r.some(function (x, i) { return r.indexOf(x) !== i; })) continue;   // facteurs différents
+          break;
         }
-        if (cle === "x") {
-          const q = nz(-9, 9);
-          return fabriquer(t.V, opts, { f2: affine(1, -q), q: nombre(q), sol: sol([0, q]) },
-            { type: "solutions", reponse: [0, q], erreurs: [[0, -q], [q]] });
-        }
-        if (cle === "x2" || cle === "x2-a") {
-          const k = entier(2, 10), a = k * k;
-          return fabriquer(t.V, opts, { a: String(a), k: String(k), sol: sol([k, -k]) },
-            { type: "solutions", reponse: [k, -k], erreurs: [[k], [a / 2]] });
-        }
-        const a = choix([2, 3]), b = nz(-9, 9), c = nz(-9, 9), s1 = fracTexte(-b, a);
-        return fabriquer(t.V, opts, { f1: affine(a, b), f2: affine(1, c), a2: String(a), mb: nombre(-b), s1HTML: fracHTML(-b, a), q: nombre(-c), sol: s1 + " ; " + nombre(-c) },
-          { type: "solutions", reponse: [-b / a, -c], erreurs: [[-b, -c], [b / a, c]] });
+        const texteF = function (f) { return f[0] === 1 && f[1] === 0 ? "x" : affine(f[0], f[1]); };
+        const produit = fs.map(function (f) { return f[0] === 1 && f[1] === 0 ? "x" : "(" + affine(f[0], f[1]) + ")"; }).join("");
+        const racines = fs.map(function (f) { return -f[1] / f[0]; });
+        const tri = fs.slice().sort(function (f, g) { return -f[1] / f[0] - -g[1] / g[0]; });
+        const besoinIsole = fs.some(function (f) { return f[0] !== 1; });
+        // facteur où montrer l'erreur : celui qui a un a ≠ 1 s'il existe
+        const fe = fs.find(function (f) { return Math.abs(f[0]) > 1; }) || fs.find(function (f) { return f[1] !== 0; });
+        const vals = {
+          signes: racines.map(function (x) { return -x; }),
+          division: fs.some(function (f) { return Math.abs(f[0]) > 1; }) ? fs.map(function (f) { return -f[1]; }) : null,
+          zero: fs.some(function (f) { return f[0] === 1 && f[1] === 0; }) ? racines.filter(function (x) { return x !== 0; }) : null
+        };
+        return fabriquer(t.V, opts, {
+          produit: produit,
+          nuls: fs.map(function (f) { return texteF(f) + " = 0"; }).join(" ou "),
+          isole: besoinIsole ? fs.map(function (f) { return f[0] === 1 ? "x = " + nombre(-f[1]) : coefX(f[0]) + " = " + nombre(-f[1]); }).join(" ou ") + "<br>" : "",
+          valeurs: fs.map(function (f) { return "x = " + fracHTML(-f[1], f[0]); }).join(" ou "),
+          sol: tri.map(function (f) { return fracTexte(-f[1], f[0]); }).join(" ; "),
+          ens: "&#123;" + tri.map(function (f) { return fracHTML(-f[1], f[0]); }).join(" ; ") + "&#125;",
+          f: texteF(fe), fs: fracHTML(-fe[1], fe[0])
+        }, { type: "solutions", reponse: racines, erreurs: this.modele.erreurs.map(function (e) { return vals[e.code]; }) });
       }
     }
   ];

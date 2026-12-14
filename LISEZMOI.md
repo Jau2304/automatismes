@@ -1,6 +1,6 @@
-# Automatismes 1re STMG
+# Automaths
 
-Application d'entraînement aux automatismes, pensée pour le téléphone.
+Application d'entraînement aux automatismes de mathématiques (1re STMG, 1re spécialité, 2de), pensée pour le téléphone.
 La progression de chaque élève est enregistrée sur son propre téléphone
 (aucune donnée n'est envoyée en ligne).
 
@@ -16,7 +16,8 @@ La progression de chaque élève est enregistrée sur son propre téléphone
 | `app.js` | Fonctionnement : écrans, séries, sauvegarde, stats, mises à jour |
 | `maths.js` | Lecture et vérification des réponses, mise en forme des nombres |
 | `style.css` | Apparence |
-| `version.json` | Numéro de la dernière version publiée |
+| `version.json` | Ne plus y toucher : il sert seulement aux téléphones restés en v0.11 ou avant, pour qu'ils voient le bandeau de mise à jour |
+| `dev/` | Outils de test (non chargés par l'app), voir `dev/LISEZMOI.md` |
 | `manifest.json`, `icon-*.png` | Installation sur l'écran d'accueil |
 
 ## Le dossier `exercices/`
@@ -51,8 +52,7 @@ Dans `classes.js`, une classe compose ses thèmes avec les automatismes de la ba
 - `tous(AUTOS_PROPORTIONS)` : tous ceux d'un fichier ;
 - `pris(AUTOS_FONCTIONS_AFFINES, ["aff-coefficients", "aff-signe"])` : seulement certains ;
 - `regle(automatisme, { … })` : avec des réglages propres à cette classe
-  (titre, part de questions difficiles, variantes retirées ou passées en facile/difficile,
-  poids). Le mode d'emploi est en commentaire au-dessus de la fonction `regle`.
+  (titre, variantes retirées, poids des variantes). Le mode d'emploi est en commentaire au-dessus de la fonction `regle`.
 
 Un même automatisme peut ainsi apparaître dans plusieurs classes,
 avec des réglages différents, sans être recopié.
@@ -62,20 +62,21 @@ avec des réglages différents, sans être recopié.
 Dans `exercices/classes.js`, chaque thème d'une classe a deux réglages :
 
 - `visible: true` : le thème apparaît (sinon il est grisé « Bientôt ») ;
-- `serieBac: true` : il entre dans la série mélangée (« Série bac »).
+- `serieBac: true` : il peut entrer dans la série aléatoire.
 
 Un thème ne devient actif que s'il contient des automatismes.
 
 Pour masquer un seul automatisme (par exemple pas encore étudié en classe),
 ajouter `actif: false,` juste sous sa ligne `id: "…",` (dans le fichier du thème).
+Pour l'annoncer grisé avec « Bientôt » dans la page du thème (sans question) :
+`regle(automatisme, { bientot: true })` dans `classes.js`.
 
 ## Publier une mise à jour
 
 1. Modifier les fichiers voulus.
-2. Dans **index.html**, changer le numéro de la ligne marquée ★ :
-   `<meta name="version-app" content="0.11">`
-3. Dans **version.json**, mettre le même numéro : `{ "version": "0.11" }`.
-4. Envoyer tous les fichiers modifiés **dans un seul commit**
+2. Dans **config.js**, changer `VERSION` (c'est le seul endroit), et écrire si besoin
+   le message de nouveautés de cette version.
+3. Envoyer tous les fichiers modifiés **dans un seul commit**
    (Add file → Upload files → Commit changes). Pour le dossier `exercices/`,
    glisser le dossier entier dans la zone d'envoi : GitHub garde son nom.
 
@@ -101,6 +102,11 @@ Leur progression est conservée.
   des boutons remplacent le clavier.
 - **Racines carrées** (touche √) : la valeur exacte simplifiée est exigée (5√2 et pas √50,
   pas de racine au dénominateur) ; une forme juste mais non simplifiée est signalée sans être comptée fausse.
+- **Solutions avec √** (par ex. x² = 12) : chaque solution peut s'écrire avec √, la forme simplifiée est exigée (2√3).
+- **Deux cases** (équations avec quotients) : une case pour les valeurs interdites, une pour les solutions ; l'élève touche une case pour la remplir. La question est juste si les deux cases le sont.
+- **Inégalité** (lire un intervalle) : x > 3, 3 < x, −2 ≤ x < 5, et « ou » pour une réunion ; toute écriture juste est acceptée.
+- **Nature d'une suite** : trois boutons ; « arithmétique » ou « géométrique » fait apparaître une case pour la raison.
+- **Programme Python à trous** : jusqu'à trois cases dans le code ; chaque case est comparée en valeur (u = u + 3 et u = 3 + u sont acceptés) ; pour une condition de boucle, le symbole est contrôlé.
 - **Coordonnées** : (x ; y), l'ordre est contrôlé.
 - **Ensemble vide** : touche ∅ pour les équations sans solution et les ensembles vides.
 - **Écriture scientifique, produit de facteurs premiers, quotient unique** : la forme est contrôlée.
@@ -126,10 +132,26 @@ ne pas collecter les adresses e-mail), puis **⋮ → Obtenir le lien prérempli
 avec 1, 2… 8, copier le lien et le coller dans `config.js` (ligne `SIGNALEMENT`).
 ⚠ Ne jamais mettre dans le code le lien de partage du tableur : il donnerait accès aux réponses.
 
+## Numérotation des versions
+
+- Avant la 1.0 : **0.x** pour une version publiée (0.11, 0.12…), **0.x.y** pour une version
+  de test (0.11.1, 0.11.2…), visible seulement dans le dépôt de test.
+- La **1.0** sortira quand le contenu des trois classes sera relu pour toute l'année.
+- Ensuite : **1.x** pour une nouveauté majeure (1.1, 1.2…), **1.x.y** pour une version publiée
+  intermédiaire, **1.x.y.z** pour une version de test.
+- Le numéro est libre : une version de test 0.11.7 concluante peut être publiée sous le
+  numéro 0.12 en changeant seulement `VERSION` dans `config.js`.
+
 ## Message de nouveautés
 
-Dans `config.js`, ajouter `{ version: "0.12", texte: "…" }` dans `NOUVEAUTES` avant de publier
-la version 0.12. Chaque élève le voit une fois, au premier lancement après la mise à jour.
+Dans `config.js`, dans `NOUVEAUTES`, une entrée par version publiée :
+`{ version: "0.12", general: "…", "1stmg": "…", "1spe": "…", "2nde": "…" }`.
+Chaque élève voit une fois, au premier lancement après la mise à jour, le message général
+puis celui de sa classe. Chaque partie est facultative.
+Les anciens messages restent dans la liste : un élève qui a sauté plusieurs versions
+voit ceux de toutes les versions publiées depuis sa dernière visite.
+Pas d'entrée pour une version de test. Un message dont le numéro dépasse la version en cours
+attend la publication : on peut donc l'écrire à l'avance sous le futur numéro (par exemple 0.12).
 
 ## Statistiques
 
@@ -139,8 +161,33 @@ on peut donc déplacer un automatisme d'un thème à l'autre sans rien perdre.
 - Renommer l'id d'un automatisme : l'ajouter dans `RENOMMAGES` (`exercices/classes.js`).
 - Remettre à zéro les stats d'un automatisme : ajouter `reinit: 1` dans sa définition (puis 2, 3…).
 
-## Série mélangée
+## Séries aléatoires
 
-Dans chaque thème, l'élève peut retirer le thème entier ou certains automatismes de sa série
-mélangée (interrupteurs). C'est propre à chaque élève et à chaque classe. Les réglages
-`visible` et `serieBac` du professeur restent prioritaires.
+Sur l'accueil, chaque thème a un interrupteur « Inclure ce thème dans les séries aléatoires » ;
+dans un thème, chaque automatisme a le sien (il ne compte que si le thème est inclus).
+C'est propre à chaque élève et à chaque classe. Les réglages `visible` et `serieBac`
+du professeur restent prioritaires.
+
+## Fréquence des variantes
+
+Chaque variante a un `poids` (1 par défaut) : une variante de poids 3 tombe trois fois plus
+souvent qu'une variante de poids 1. La page de relecture affiche la part de chaque variante.
+Pour changer les poids dans une seule classe : `regle` dans `classes.js`
+(par exemple `"lit-factoriser": { variantes: { k: { poids: 8 } } }`).
+Certains automatismes piochent aussi leurs valeurs dans deux listes (simples / moins simples) :
+les valeurs moins simples tombent environ une fois sur cinq.
+
+## Fréquence des automatismes dans un thème
+
+Dans une série sur un thème (et dans les séries aléatoires), chaque automatisme a une
+fréquence d'apparition : 1 par défaut, donc tous tombent aussi souvent. Pour rendre un
+automatisme plus fréquent dans un thème : `regle(automatisme, { frequence: 2 })` dans
+`classes.js` (ou `"id": { frequence: 2 }` dans les réglages de `tous(…)`). La page de
+relecture affiche la part de chaque automatisme dans les thèmes qui l'utilisent.
+
+## Série Révision (temporaire)
+
+`REVISION` dans `config.js` : pour chaque classe, la liste des automatismes (par leur id)
+d'une évaluation. Un bouton « Série Révision » apparaît alors sous la série aléatoire :
+10 questions tirées dans cette liste, corrigées une par une, sans tenir compte des
+interrupteurs. `REVISION: null` la retire.

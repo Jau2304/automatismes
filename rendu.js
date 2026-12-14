@@ -38,6 +38,9 @@ function preparerQuestion(q, theme, auto) {
   q.autoId = auto.id;
   q.themeId = theme.id;
   q.saisie = "";
+  // Réponse en deux cases (par ex. valeurs interdites, puis solutions)
+  if (q.type === "deux" || q.type === "code") { q.saisies = q.parties.map(function () { return ""; }); q.actif = 0; }
+  if (q.type === "nature") { q.saisies = [""]; q.actif = 0; q.nat = null; }
   q.reponseEleve = null;
   q.ok = false;
   q.corrigee = false;
@@ -67,6 +70,21 @@ function joli(saisie) {
     .replace(/\^(−?\d+|n|\([^)]*\))/g, "<sup>$1</sup>")
     // lettres isolées seulement (pas dans un mot comme « géométrique »)
     .replace(/(^|[^A-Za-zÀ-ÿ])([Uux])(?![A-Za-zÀ-ÿ])/g, function (m, avant, c) { return avant + LIBELLE_TOUCHE[c]; });
+}
+
+// Ce que l'élève tape, mis en forme (dans un programme : tel quel)
+function afficherSaisie(q, s) { return q.type === "code" ? echapper(s || "") : joli(s || ""); }
+
+// Réponse de l'élève mise en forme (deux cases : « Titre : … · Titre : … »)
+function joliReponse(q, saisie) {
+  if (q.type === "nature") {
+    const m = String(saisie).split("|");
+    return echapper(m[0]) + (m[0] !== q.choix[2] && m[1] ? ", raison " + joli(m[1]) : "");
+  }
+  if (q.type === "code") return String(saisie).split("|").map(function (x, i) { return (q.parties.length > 1 ? "case " + (i + 1) + "&nbsp;: " : "") + "<code>" + echapper(x) + "</code>"; }).join(" · ");
+  if (q.type !== "deux") return joli(saisie);
+  const m = String(saisie).split("|");
+  return q.parties.map(function (pa, i) { return echapper(pa.titre) + "&nbsp;: " + joli(m[i] || ""); }).join(" · ");
 }
 
 function blocCorrection(q) {
@@ -107,7 +125,8 @@ function svgVenn(v) {
 }
 
 function illustration(q) {
-  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "") + (q.venn ? svgVenn(q.venn) : "");
+  return (q.graphique ? svgGraphique(q.graphique) : "") + (q.tableau ? tableauHTML(q.tableau) : "") + (q.venn ? svgVenn(q.venn) : "") +
+    (q.droite ? OUTILS.svgDroite(q.droite) : "");
 }
 
 let numeroGraphique = 0;

@@ -44,12 +44,12 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         erreurs: [{ si: "l'autre coefficient", message: "C'est {autre}." },
                   { si: "l'opposé", message: "Le signe fait partie du coefficient." }],
         variantes: [
-          { nom: "ax + b", cle: "standard", niveau: "facile" },
-          { nom: "b + ax (ordre inversé)", cle: "inverse", niveau: "facile", poids: 2 },
-          { nom: "ax (b = 0)", cle: "lineaire", niveau: "facile" },
-          { nom: "x/k + b", cle: "demi", niveau: "difficile", astuce: F("x", "{k}") + " = " + F(1, "{k}") + " × x." },
-          { nom: "constante (a = 0)", cle: "constante", niveau: "difficile" },
-          { nom: "b − x", cle: "moinsx", niveau: "difficile", astuce: "−x = −1 × x : a = −1." }
+          { nom: "ax + b", cle: "standard", poids: 3 },
+          { nom: "b + ax (ordre inversé)", cle: "inverse", poids: 6 },
+          { nom: "ax (b = 0)", cle: "lineaire", poids: 3 },
+          { nom: "x/k + b", cle: "demi", astuce: F("x", "{k}") + " = " + F(1, "{k}") + " × x." },
+          { nom: "constante (a = 0)", cle: "constante" },
+          { nom: "b − x", cle: "moinsx", astuce: "−x = −1 × x : a = −1." }
         ]
       },
       generer(opts) {
@@ -103,9 +103,9 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
                   { si: "−a", message: "Attention à l'ordre : on soustrait dans le même ordre en haut et en bas (B − A)." },
                   { si: "y_B − y_A", message: "Il reste à diviser par la différence des abscisses, {dx}." }],
         variantes: [
-          { nom: "Coefficient entier", cle: "entier", niveau: "facile" },
-          { nom: "Coefficient décimal (0,5 ; −0,5 ; 1,5)", cle: "decimal", niveau: "difficile" },
-          { nom: "Grands nombres (contexte)", cle: "grand", niveau: "difficile" }
+          { nom: "Coefficient entier", cle: "entier", poids: 8 },
+          { nom: "Coefficient décimal (0,5 ; −0,5 ; 1,5)", cle: "decimal" },
+          { nom: "Grands nombres (contexte)", cle: "grand" }
         ]
       },
       generer(opts) {
@@ -143,7 +143,7 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         <p class="piege"><strong>Piège</strong> : une droite qui descend a un coefficient directeur négatif.</p>`,
       modele: {
         valeurs: {
-          droite: { role: "la droite tracée dans un repère de −5 à 5", liste: ["a parmi −3, −2, −1, 1, 2, 3 (facile) ou −1,5, −0,5, 0,5, 1,5 (difficile)", "b de −3 à 3"] },
+          droite: { role: "la droite tracée dans un repère de −5 à 5", liste: ["a parmi −3, −2, −1, 1, 2, 3 (4 fois sur 5) ou −1,5, −0,5, 0,5, 1,5 (1 fois sur 5)", "b de −3 à 3"] },
           question: { role: "ce qui est demandé", liste: ["l'équation (une fois sur deux)", "a seul (une fois sur quatre)", "b seul (une fois sur quatre)"] }
         },
         calculs: ["pas = 1 si a est entier, 2 sinon (pour lire sur des points du quadrillage)"],
@@ -171,7 +171,7 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), v = t.V.cle;
-        const a = t.difficile ? choix([0.5, -0.5, 1.5, -1.5]) : choix([-3, -2, -1, 1, 2, 3]), b = entier(-3, 3);
+        const a = t.rares ? choix([0.5, -0.5, 1.5, -1.5]) : choix([-3, -2, -1, 1, 2, 3]), b = entier(-3, 3);
         const pas = Number.isInteger(a) ? 1 : 2;
         const d = { graphique: { x: [-5, 5], y: [-5, 5], droites: [{ a: a, b: b, nom: '<tspan font-style="italic">d</tspan>' }] } };
         const vals = { b: nombre(b), a: nombre(a), pas: String(pas), sens: a > 0 ? "augmente" : "diminue", dy: nombre(Math.abs(a * pas)),
@@ -207,8 +207,8 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         erreurs: [{ si: "y_A + a × x_A", message: "b = y<sub>A</sub> − a × x<sub>A</sub> : on soustrait {axa}." },
                   { si: "y_A", message: "C'est l'ordonnée de A, pas l'ordonnée à l'origine." }],
         variantes: [
-          { nom: "Point d'abscisse positive", cle: "facile", niveau: "facile" },
-          { nom: "Signes quelconques", cle: "difficile", niveau: "difficile" }
+          { nom: "Point d'abscisse positive", cle: "facile", poids: 4 },
+          { nom: "Signes quelconques", cle: "difficile" }
         ]
       },
       generer(opts) {
@@ -250,8 +250,8 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
                   { si: "−a", message: "Attention au signe du coefficient directeur." },
                   { si: "calcul de a inversé (Δx ÷ Δy)", message: "Tu as inversé le calcul de a : c'est (y<sub>B</sub> − y<sub>A</sub>) ÷ (x<sub>B</sub> − x<sub>A</sub>)." }],
         variantes: [
-          { nom: "Petits nombres positifs", cle: "facile", niveau: "facile" },
-          { nom: "Signes quelconques", cle: "difficile", niveau: "difficile" }
+          { nom: "Petits nombres positifs", cle: "facile", poids: 4 },
+          { nom: "Signes quelconques", cle: "difficile" }
         ]
       },
       generer(opts) {
@@ -343,8 +343,8 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         astuce: "Inégalité {large} : crochet {crochet} en {z}.",
         erreurs: [{ si: "l'autre côté", message: "C'est l'autre côté : {explErr}" }],
         variantes: [
-          { nom: "Valeur entière", cle: "entier", niveau: "facile" },
-          { nom: "Valeur fractionnaire", cle: "fraction", niveau: "difficile" }
+          { nom: "Valeur entière", cle: "entier", poids: 4 },
+          { nom: "Valeur fractionnaire", cle: "fraction" }
         ]
       },
       generer(opts) {
@@ -387,11 +387,11 @@ const AUTOS_FONCTIONS_AFFINES = (function () {
         erreurs: [{ si: "la droite de pente opposée", message: "Cette droite a la bonne ordonnée à l'origine, mais pas le bon sens : vérifie le signe de a." },
                   { si: "la droite parallèle", message: "Cette droite a la bonne pente, mais elle ne coupe pas l'axe des ordonnées au bon endroit." }],
         variantes: [
-          { nom: "Trois droites bien différentes", cle: "differentes", niveau: "facile", poids: 2,
+          { nom: "Trois droites bien différentes", cle: "differentes", poids: 8,
             enonces: ["Parmi les droites tracées ci-dessous, laquelle a pour équation y = {eq} ?"] },
-          { nom: "Droites proches (même b ou parallèles)", cle: "proches", niveau: "difficile",
+          { nom: "Droites proches (même b ou parallèles)", cle: "proches",
             enonces: ["Parmi les droites tracées ci-dessous, laquelle a pour équation y = {eq} ?"] },
-          { nom: "Un point et le coefficient directeur", cle: "point", niveau: "difficile",
+          { nom: "Un point et le coefficient directeur", cle: "point",
             enonces: ["Parmi les droites tracées ci-dessous, laquelle passe par le point {point} et a pour coefficient directeur {a} ?"] }
         ]
       },

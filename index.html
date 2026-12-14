@@ -3,10 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Automatismes</title>
+  <title>Automaths</title>
 
-  <!-- ★ VERSION : à changer à chaque mise à jour, avec le même numéro dans version.json -->
-  <meta name="version-app" content="0.11">
+  <!-- Le numéro de version se règle dans config.js (et nulle part ailleurs). -->
 
   <!-- Installation sur l'écran d'accueil -->
   <link rel="manifest" href="manifest.json">
@@ -15,16 +14,13 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Automatismes">
+  <meta name="apple-mobile-web-app-title" content="Automaths">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
-  <!-- Charge style.css avec le numéro de version (anti-cache). Ne pas modifier. -->
-  <script>
-    (function () {
-      var v = document.querySelector('meta[name="version-app"]').content;
-      document.write('<link rel="stylesheet" href="style.css?v=' + v + '">');
-    })();
-  </script>
+  <!-- Charge config.js (toujours la dernière version : il contient le numéro de version),
+       puis style.css avec ce numéro (anti-cache). Ne pas modifier. -->
+  <script>document.write('<script src="config.js?t=' + Date.now() + '"><\/script>');</script>
+  <script>document.write('<link rel="stylesheet" href="style.css?v=' + ((typeof CONFIG !== "undefined" && CONFIG.VERSION) || Date.now()) + '">');</script>
 </head>
 <body>
   <!-- L'app s'affiche ici -->
@@ -43,9 +39,9 @@
   <!-- Charge les scripts avec le numéro de version (anti-cache). Ne pas modifier. -->
   <script>
     (function () {
-      var v = document.querySelector('meta[name="version-app"]').content;
+      var v = (typeof CONFIG !== "undefined" && CONFIG.VERSION) || Date.now();
       [
-        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/nombres.js", "exercices/algebre.js", "exercices/second-degre.js", "exercices/suites-ag.js", "exercices/derivation.js", "exercices/ensembles.js", "exercices/arithmetique.js", "exercices/racines.js", "exercices/ensembles-nombres.js", "exercices/reperage.js", "exercices/classes.js", "rendu.js", "config.js", "app.js"].forEach(function (f) {
+        "maths.js", "exercices/outils.js", "exercices/proportions.js", "exercices/evolutions.js", "exercices/calcul-numerique.js", "exercices/calcul-litteral.js", "exercices/fonctions.js", "exercices/fonctions-affines.js", "exercices/suites.js", "exercices/nombres.js", "exercices/algebre.js", "exercices/second-degre.js", "exercices/suites-ag.js", "exercices/derivation.js", "exercices/ensembles.js", "exercices/arithmetique.js", "exercices/racines.js", "exercices/ensembles-nombres.js", "exercices/reperage.js", "exercices/classes.js", "rendu.js", "app.js"].forEach(function (f) {
         document.write('<script src="' + f + '?v=' + v + '"><\/script>');
       });
     })();

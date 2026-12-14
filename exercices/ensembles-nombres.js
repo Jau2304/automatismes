@@ -8,7 +8,7 @@
 
 const AUTOS_ENSEMBLES_NOMBRES = (function () {
   const { entier, choix, nombre, pgcd } = M;
-  const { tirerVariante, fabriquer, F, nz, INF } = OUTILS;
+  const { tirerVariante, fabriquer, F, nz, INF, svgDroite } = OUTILS;
 
   const ENS = ["ℕ", "ℤ", "𝔻", "ℚ", "ℝ"];
   const ON = ["oui", "non"];
@@ -18,20 +18,66 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
 
   return [
 
-    /* ---------- 1. Le plus petit ensemble ---------- */
+    /* ---------- 1. Fraction ou nombre décimal ---------- */
+    {
+      id: "enb-decimal",
+      titre: "Fraction ou nombre décimal",
+      fiche: `
+        <p>Une fraction <strong>irréductible</strong> est un nombre décimal si et seulement si son dénominateur n'a <strong>que des facteurs 2 et 5</strong>.</p>
+        <p><strong>Stratégie</strong> : on rend d'abord la fraction irréductible, puis on décompose son dénominateur en produit de facteurs premiers.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : ` + F(7, 40) + ` est irréductible et 40 = 2 × 2 × 2 × 5 : seulement des 2 et des 5, donc ` + F(7, 40) + ` est décimal (= 0,175).</div>
+        <div class="exemple"><strong>Exemple 2</strong> : ` + F(21, 36) + ` = ` + F(7, 12) + ` et 12 = 2 × 2 × 3 : il y a un facteur 3, donc ` + F(21, 36) + ` n'est pas décimal.</div>
+        <p class="calcul"><strong>Simplifier d'abord</strong> : ` + F(6, 15) + ` = ` + F(2, 5) + ` est décimal, alors que 15 = 3 × 5.</p>`,
+      modele: {
+        valeurs: {
+          fractions: { role: "les fractions", liste: ["variante 1 : irréductible, dénominateur de 3 à 80", "variante 2 : non irréductible (multipliée par 3, 7 ou 9)"] }
+        },
+        calculs: ["décomposition du dénominateur de la fraction irréductible"],
+        trous: { f: "la fraction", rep: "oui / non", raison: "pourquoi" },
+        enonces: ["Le nombre {f} est-il un nombre décimal ?"],
+        reponse: "{rep}",
+        corrige: "{raison} : <strong>{rep}</strong>.",
+        erreurs: [{ si: "l'inverse", message: "{raison}." }],
+        variantes: [
+          { nom: "Fraction irréductible", cle: "irreductible", poids: 4 },
+          { nom: "Fraction à simplifier", cle: "simplifier" }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        const ouiCas = Math.random() < 0.5;
+        let n, d;
+        do {
+          d = ouiCas ? choix([2, 4, 5, 8, 10, 16, 20, 25, 40, 50, 80]) : choix([3, 6, 7, 9, 12, 15, 21, 30, 35, 45, 60]);
+          n = entier(1, 60);
+        } while (pgcd(n, d) !== 1 || n % d === 0);
+        const k = v === "simplifier" ? choix([3, 7, 9]) : 1;
+        const dec = decimalDen(d);
+        const facteurs = function (x) { const r = []; let p = 2; while (x > 1) { while (x % p === 0) { r.push(p); x /= p; } p++; } return r.join(" × "); };
+        const raison = (k > 1 ? F(n * k, d * k) + " = " + F(n, d) + " ; " : "") + d + (d > 3 ? " = " + facteurs(d) : "") + (dec ? " : seulement des 2 et des 5" : " contient un autre facteur que 2 et 5");
+        return fabriquer(t.V, opts, { f: F(n * k, d * k), rep: dec ? "oui" : "non", raison: raison },
+          { type: "choix", choix: ON, reponse: dec ? "oui" : "non", erreurs: [dec ? "non" : "oui"] });
+      }
+    },
+
+    /* ---------- 2. Classifier les nombres ---------- */
     {
       id: "enb-plus-petit",
-      titre: "Le plus petit ensemble de nombres",
+      titre: "Classifier les nombres",
       fiche: `
+        <p>Les ensembles de nombres sont emboîtés :</p>
         <div class="formule">ℕ ⊂ ℤ ⊂ 𝔻 ⊂ ℚ ⊂ ℝ</div>
-        <p class="exemple">· ℕ : entiers naturels (0, 1, 2…) ;<br>
-          · ℤ : entiers relatifs (… −2, −1, 0, 1…) ;<br>
-          · 𝔻 : décimaux, nombres qui s'écrivent avec un nombre fini de chiffres après la virgule (−2,75 ; 7/4 = 1,75) ;<br>
-          · ℚ : rationnels, quotients d'entiers (1/3 ; 2/7) ;<br>
-          · ℝ : tous les nombres de la droite graduée (√2, π…).</p>
-        <p class="calcul"><strong>Simplifier d'abord</strong><br>
-          −12/4 = −3 ∈ ℤ · √9 = 3 ∈ ℕ · 9/12 = 3/4 = 0,75 ∈ 𝔻</p>
-        <p class="piege"><strong>Piège</strong> : 1/3 = 0,333… n'est pas décimal (il y a une infinité de chiffres) : 1/3 ∈ ℚ mais 1/3 ∉ 𝔻.</p>`,
+        <ul>
+          <li>ℕ : les entiers naturels (0, 1, 2…) ;</li>
+          <li>ℤ : les entiers relatifs (… −2, −1, 0, 1…) ;</li>
+          <li>𝔻 : les décimaux, qui s'écrivent avec un nombre fini de chiffres après la virgule (−2,75 ; ` + F(7, 4) + ` = 1,75) ;</li>
+          <li>ℚ : les rationnels, quotients de deux entiers (` + F(1, 3) + ` ; ` + F(2, 7) + `) ;</li>
+          <li>ℝ : tous les nombres de la droite des réels (√2, π…).</li>
+        </ul>
+        <p><strong>Stratégie</strong> : on simplifie d'abord le nombre, puis on cherche le plus petit ensemble qui le contient, en partant de ℕ.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : −` + F(12, 4) + ` = −3, entier négatif : le plus petit ensemble est ℤ.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : ` + F(1, 3) + ` = 0,333… a une infinité de chiffres après la virgule : il n'est pas décimal, mais c'est un quotient d'entiers. Le plus petit ensemble est ℚ.</div>`,
       modele: {
         valeurs: {
           nombres: { role: "les nombres", liste: ["entiers positifs ou négatifs, décimaux, fractions (décimales ou non), √n, π", "variante 2 : fractions à simplifier, racines de carrés parfaits"] }
@@ -43,8 +89,8 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
         corrige: "{raison} : le plus petit ensemble est <strong>{rep}</strong>.",
         erreurs: [{ si: "un ensemble trop petit ou trop grand", message: "{raison}." }],
         variantes: [
-          { nom: "Nombres sous forme directe", cle: "direct", niveau: "facile", poids: 2 },
-          { nom: "À simplifier d'abord", cle: "simplifier", niveau: "difficile" }
+          { nom: "Nombres sous forme directe", cle: "direct", poids: 4 },
+          { nom: "À simplifier d'abord", cle: "simplifier" }
         ]
       },
       generer(opts) {
@@ -72,56 +118,12 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
       }
     },
 
-    /* ---------- 2. Fraction décimale ? ---------- */
-    {
-      id: "enb-decimal",
-      titre: "Une fraction est-elle un nombre décimal ?",
-      fiche: `
-        <p>Une fraction <strong>irréductible</strong> est un nombre décimal si et seulement si son dénominateur ne contient <strong>que des facteurs 2 et 5</strong>.</p>
-        <p class="exemple"><strong>Exemples</strong><br>
-          <span class="frac"><span>7</span><span>40</span></span> : 40 = 2³ × 5 → décimal (= 0,175)<br>
-          <span class="frac"><span>5</span><span>12</span></span> : 12 = 2² × 3 → pas décimal<br>
-          <span class="frac"><span>21</span><span>30</span></span> = <span class="frac"><span>7</span><span>10</span></span> → décimal (il fallait simplifier d'abord)</p>
-        <p class="piege"><strong>Piège</strong> : il faut d'abord rendre la fraction irréductible : 6/15 = 2/5 est décimal, alors que 15 = 3 × 5.</p>`,
-      modele: {
-        valeurs: {
-          fractions: { role: "les fractions", liste: ["variante 1 : irréductible, dénominateur de 3 à 80", "variante 2 : non irréductible (multipliée par 3, 7 ou 9)"] }
-        },
-        calculs: ["décomposition du dénominateur de la fraction irréductible"],
-        trous: { f: "la fraction", rep: "oui / non", raison: "pourquoi" },
-        enonces: ["Le nombre {f} est-il un nombre décimal ?"],
-        reponse: "{rep}",
-        corrige: "{raison} : <strong>{rep}</strong>.",
-        erreurs: [{ si: "l'inverse", message: "{raison}." }],
-        variantes: [
-          { nom: "Fraction irréductible", cle: "irreductible", niveau: "facile", poids: 2 },
-          { nom: "Fraction à simplifier", cle: "simplifier", niveau: "difficile",
-            astuce: "Simplifie d'abord la fraction, puis regarde le dénominateur." }
-        ]
-      },
-      generer(opts) {
-        opts = opts || {};
-        const t = tirerVariante(this.modele, opts), v = t.V.cle;
-        const ouiCas = Math.random() < 0.5;
-        let n, d;
-        do {
-          d = ouiCas ? choix([2, 4, 5, 8, 10, 16, 20, 25, 40, 50, 80]) : choix([3, 6, 7, 9, 12, 15, 21, 30, 35, 45, 60]);
-          n = entier(1, 60);
-        } while (pgcd(n, d) !== 1 || n % d === 0);
-        const k = v === "simplifier" ? choix([3, 7, 9]) : 1;
-        const dec = decimalDen(d);
-        const facteurs = function (x) { const r = []; let p = 2; while (x > 1) { while (x % p === 0) { r.push(p); x /= p; } p++; } return r.join(" × "); };
-        const raison = (k > 1 ? F(n * k, d * k) + " = " + F(n, d) + " ; " : "") + d + (d > 3 ? " = " + facteurs(d) : "") + (dec ? " : seulement des 2 et des 5" : " contient un autre facteur que 2 et 5");
-        return fabriquer(t.V, opts, { f: F(n * k, d * k), rep: dec ? "oui" : "non", raison: raison },
-          { type: "choix", choix: ON, reponse: dec ? "oui" : "non", erreurs: [dec ? "non" : "oui"] });
-      }
-    },
-
     /* ---------- 3. Inégalités et intervalles ---------- */
     {
       id: "enb-intervalle",
-      titre: "Écrire un ensemble avec un intervalle",
+      titre: "Notion d'intervalle",
       fiche: `
+        <p>L'ensemble des réels x qui vérifient une ou deux inégalités s'écrit avec un intervalle :</p>
         <table class="fiche-tableau">
           <tr><th>Inégalité</th><th>Intervalle</th></tr>
           <tr><td>a ≤ x ≤ b</td><td>[a ; b]</td></tr>
@@ -130,7 +132,8 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
           <tr><td>x &lt; b</td><td>]−∞ ; b[</td></tr>
         </table>
         <p>Crochet <strong>fermé</strong> : la borne est comprise (≤, ≥). Crochet <strong>ouvert</strong> : elle est exclue (&lt;, &gt;), et toujours du côté de ∞.</p>
-        <p class="exemple"><strong>Exemple</strong> : x ≤ −1 ou x &gt; 4 → ]−∞ ; −1] ∪ ]4 ; +∞[</p>`,
+        <div class="exemple"><strong>Exemple 1</strong> : −2 &lt; x ≤ 5 : −2 est exclu, 5 est compris, donc x ∈ ]−2 ; 5].</div>
+        <div class="exemple"><strong>Exemple 2</strong> : x ≤ −1 ou x &gt; 4 : on réunit les deux intervalles avec ∪, donc x ∈ ]−∞ ; −1] ∪ ]4 ; +∞[.</div>`,
       modele: {
         valeurs: {
           bornes: { role: "bornes", liste: ["entiers de −9 à 12", "inégalités larges ou strictes au hasard"] }
@@ -142,9 +145,9 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
         corrige: "{ineg} ⟺ x ∈ <strong>{sol}</strong>.",
         erreurs: [{ si: "crochets inversés", message: "Crochet fermé pour ≤ ou ≥ (la borne est comprise), ouvert pour &lt; ou &gt;." }],
         variantes: [
-          { nom: "Encadrement a … x … b", cle: "double", niveau: "facile", poids: 2 },
-          { nom: "Une seule inégalité", cle: "simple", niveau: "facile" },
-          { nom: "Deux inégalités avec « ou »", cle: "ou", niveau: "difficile" }
+          { nom: "Encadrement a … x … b", cle: "double", poids: 8 },
+          { nom: "Une seule inégalité", cle: "simple", poids: 4 },
+          { nom: "Deux inégalités avec « ou »", cle: "ou", poids: 3 }
         ]
       },
       generer(opts) {
@@ -172,6 +175,88 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
       }
     },
 
+    /* ---------- 3 bis. Représenter un intervalle ---------- */
+    {
+      id: "enb-representer",
+      titre: "Représenter un intervalle",
+      fiche: `
+        <p>Sur la droite des réels, un intervalle est surligné ; chaque borne porte un crochet :</p>
+        <ul>
+          <li>crochet tourné <strong>vers l'intérieur</strong> : la borne est comprise (≤ ou ≥, crochet fermé) ;</li>
+          <li>crochet tourné <strong>vers l'extérieur</strong> : la borne est exclue (&lt; ou &gt;, crochet ouvert) ;</li>
+          <li>surlignage jusqu'au bout de la droite : l'intervalle va jusqu'à −∞ ou +∞.</li>
+        </ul>
+        <p><strong>Stratégie</strong> : on lit les bornes de gauche à droite, puis, pour chacune, l'orientation de son crochet.</p>
+        <div class="exemple"><strong>Exemple 1</strong> :` + svgDroite([{ a: -2, b: 5, fa: true, fb: false }]) +
+          `−2 est compris, 5 est exclu : −2 ≤ x &lt; 5, c'est-à-dire x ∈ [−2 ; 5[.</div>
+        <div class="exemple"><strong>Exemple 2</strong> :` + svgDroite([{ a: -Infinity, b: -1, fa: false, fb: true }, { a: 3, b: Infinity, fa: false, fb: false }]) +
+          `Deux morceaux : x ≤ −1 ou x &gt; 3, c'est-à-dire x ∈ ]−∞ ; −1] ∪ ]3 ; +∞[.</div>`,
+      modele: {
+        valeurs: {
+          bornes: { role: "bornes", liste: ["entiers de −9 à 12, ou parfois un décimal en ,5", "crochets ouverts ou fermés au hasard"] },
+          formes: { role: "intervalles", liste: ["borné [a ; b], ]a ; b], [a ; b[, ]a ; b[", "non borné [a ; +∞[, ]a ; +∞[, ]−∞ ; b], ]−∞ ; b[", "réunion de deux intervalles de ces types (plus rare)"] }
+        },
+        calculs: ["lecture des crochets"],
+        trous: { details: "la lecture de chaque crochet", ineg: "l'inégalité", inter: "l'intervalle", consigneEcrire: "« une inégalité portant sur x » ou « un intervalle »" },
+        enonces: ["Décrire avec {consigneEcrire} l'ensemble des réels x représenté sur la droite ci-dessous."],
+        reponse: "{rep}",
+        consigne: "Écris ta réponse.",
+        corrige: "{details}<br>Avec une inégalité : {ineg} ; avec un intervalle : {inter}.",
+        erreurs: [{ code: "autreCote", si: "l'autre côté de la borne", message: "Le surlignage montre de quel côté sont les solutions : relis la droite." }],
+        variantes: [
+          { nom: "Intervalle borné → inégalité", cle: "borne-ineg", poids: 3,
+            consigne: "Écris une inégalité (touches &lt;, ≤, &gt;, ≥)." },
+          { nom: "Intervalle borné → intervalle", cle: "borne-int", poids: 3, consigne: "Écris l'intervalle (avec ses crochets)." },
+          { nom: "Intervalle non borné → inégalité", cle: "infini-ineg", poids: 3, consigne: "Écris une inégalité (touches &lt;, ≤, &gt;, ≥)." },
+          { nom: "Intervalle non borné → intervalle", cle: "infini-int", poids: 3, consigne: "Écris l'intervalle (avec ses crochets)." },
+          { nom: "Réunion de deux intervalles → inégalités avec « ou »", cle: "union-ineg", poids: 1, consigne: "Écris deux inégalités reliées par « ou »." },
+          { nom: "Réunion de deux intervalles → intervalle", cle: "union-int", poids: 1, consigne: "Écris la réunion des deux intervalles (touche ∪)." }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        const enIneg = /-ineg$/.test(v);
+        const fl = function () { return Math.random() < 0.5; };
+        const borne = function (min, max) { return Math.random() < 0.15 ? entier(min, max - 1) + 0.5 : entier(min, max); };
+        const borneTexte = function (I) {   // intervalle → inégalité (texte HTML et saisie)
+          const L = function (f) { return f ? "≤" : "&lt;"; }, G = function (f) { return f ? "≥" : "&gt;"; };
+          if (I.a === -INF) return "x " + L(I.fb) + " " + nombre(I.b);
+          if (I.b === INF) return "x " + G(I.fa) + " " + nombre(I.a);
+          return nombre(I.a) + " " + L(I.fa) + " x " + L(I.fb) + " " + nombre(I.b);
+        };
+        let liste;
+        if (/^borne/.test(v)) { const a = borne(-9, 8); liste = [I(a, a + entier(1, 8), fl(), fl())]; }
+        else if (/^infini/.test(v)) { const a = borne(-9, 12); liste = [fl() ? I(a, INF, fl(), false) : I(-INF, a, false, fl())]; }
+        else {
+          const a = borne(-9, 3), b = a + entier(1, 7);
+          liste = choix([
+            [I(-INF, a, false, fl()), I(b, INF, fl(), false)],
+            [I(-INF, a, false, fl()), I(b, b + entier(1, 5), fl(), fl())],
+            [I(a - entier(1, 5), a, fl(), fl()), I(b, INF, fl(), false)]
+          ]);
+        }
+        const lecture = [];
+        liste.forEach(function (J) {
+          if (J.a === -INF) lecture.push("le surlignage part de −∞");
+          if (J.a !== -INF) lecture.push(nombre(J.a) + (J.fa ? " est compris (crochet tourné vers l'intérieur)" : " est exclu (crochet tourné vers l'extérieur)"));
+          if (J.b !== INF) lecture.push(nombre(J.b) + (J.fb ? " est compris (crochet tourné vers l'intérieur)" : " est exclu (crochet tourné vers l'extérieur)"));
+          if (J.b === INF) lecture.push("le surlignage va jusqu'à +∞");
+        });
+        const ineg = liste.map(borneTexte).join(" ou "), inter = txt(liste);
+        const details = lecture.join(" ; ").replace(/^./, function (c) { return c.toUpperCase(); }) + ".";
+        // erreur : un intervalle infini pris du mauvais côté
+        const autreCote = liste.length === 1 && (liste[0].a === -INF || liste[0].b === INF)
+          ? [liste[0].a === -INF ? I(liste[0].b, INF, !liste[0].fb, false) : I(-INF, liste[0].a, false, !liste[0].fa)] : null;
+        return fabriquer(t.V, opts, {
+          details: details, consigneEcrire: v === "union-ineg" ? "deux inégalités reliées par « ou »" : v === "union-int" ? "une réunion de deux intervalles" : enIneg ? "une inégalité portant sur x" : "un intervalle",
+          ineg: enIneg ? "<strong>" + ineg + "</strong>" : ineg, inter: enIneg ? inter : "<strong>" + inter + "</strong>",
+          rep: enIneg ? ineg : inter
+        }, { type: enIneg ? "inegalite" : "intervalle", reponse: liste, droite: liste, erreurs: [autreCote],
+             saisieAttendue: enIneg ? ineg.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/ /g, "").replace(/ou/g, " ou ") : undefined });
+      }
+    },
+
     /* ---------- 4. Union et intersection d'intervalles ---------- */
     {
       id: "enb-union-intersection",
@@ -194,9 +279,9 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
         corrige: "{explic} : {op} = <strong>{sol}</strong>.",
         erreurs: [{ si: "l'autre opération", message: "∩ : partie commune ; ∪ : tout ce qui est dans l'un ou dans l'autre." }],
         variantes: [
-          { nom: "Intersection", cle: "inter", niveau: "facile", poids: 2 },
-          { nom: "Union", cle: "union", niveau: "facile", poids: 2 },
-          { nom: "Avec un intervalle infini", cle: "infini", niveau: "difficile" }
+          { nom: "Intersection", cle: "inter", poids: 2 },
+          { nom: "Union", cle: "union", poids: 2 },
+          { nom: "Avec un intervalle infini", cle: "infini" }
         ]
       },
       generer(opts) {
@@ -239,13 +324,13 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
         reponse: "{r}",
         corrige: "{calcul} = <strong>{r}</strong>.",
         variantes: [
-          { nom: "Calculer |a| ou |a − b|", cle: "calcul", niveau: "facile", poids: 2,
+          { nom: "Calculer |a| ou |a − b|", cle: "calcul", poids: 8,
             enonces: ["Calculer {expr}."],
             erreurs: [{ si: "un résultat négatif", message: "Une valeur absolue n'est jamais négative." }] },
-          { nom: "Distance entre deux réels", cle: "distance", niveau: "facile",
+          { nom: "Distance entre deux réels", cle: "distance", poids: 4,
             enonces: ["Quelle est la distance entre les réels {a} et {b} ?"],
             erreurs: [{ si: "|a + b| (signe mal géré)", message: "La distance est |b − a| = |" + "{b} − ({a})| : attention au double signe moins." }] },
-          { nom: "Expression |a − b| + |c|", cle: "expression", niveau: "difficile",
+          { nom: "Expression |a − b| + |c|", cle: "expression", poids: 3,
             enonces: ["Calculer {expr}."],
             erreurs: [{ si: "valeurs absolues ignorées", message: "On calcule chaque valeur absolue à part : elle est toujours positive." }] }
         ]
@@ -274,7 +359,7 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
     /* ---------- 6. Valeur absolue et intervalle ---------- */
     {
       id: "enb-abs-intervalle",
-      titre: "Valeur absolue et intervalle (centre, rayon)",
+      titre: "Valeur absolue et intervalle",
       fiche: `
         <p>|x − c| ≤ r signifie « la distance entre x et c est au plus r » : x est dans l'intervalle de <strong>centre</strong> c et de <strong>rayon</strong> r.</p>
         <div class="formule">|x − c| ≤ r ⟺ x ∈ [c − r ; c + r] &nbsp;·&nbsp; |x − c| &lt; r ⟺ x ∈ ]c − r ; c + r[</div>
@@ -291,15 +376,15 @@ const AUTOS_ENSEMBLES_NOMBRES = (function () {
         calculs: ["[c − r ; c + r], ou centre = milieu et rayon = demi-longueur"],
         trous: { expr: "l'inégalité", c: "le centre", r: "le rayon", sol: "l'intervalle", I: "l'intervalle donné", rep: "la valeur demandée", quoi: "« le centre c » ou « le rayon r »" },
         variantes: [
-          { nom: "|x − c| ≤ r → intervalle", cle: "moins", niveau: "facile", poids: 2,
+          { nom: "|x − c| ≤ r → intervalle", cle: "moins", poids: 8,
             enonces: ["Écrire l'ensemble des réels x tels que {expr} sous forme d'intervalle."], reponse: "{sol}",
             corrige: "{expr} : x est à une distance {dist} de {c}, donc x ∈ <strong>{sol}</strong>.",
             erreurs: [{ si: "crochets inversés", message: "≤ donne des crochets fermés, &lt; des crochets ouverts." }] },
-          { nom: "|x + c| ≤ r → intervalle", cle: "plus", niveau: "difficile",
+          { nom: "|x + c| ≤ r → intervalle", cle: "plus",
             enonces: ["Écrire l'ensemble des réels x tels que {expr} sous forme d'intervalle."], reponse: "{sol}",
             corrige: "{expr} s'écrit |x − ({c})| {op} {r} : x est à une distance {dist} de {c}, donc x ∈ <strong>{sol}</strong>.",
             erreurs: [{ si: "centre de signe faux", message: "|x + {cAbs}| = |x − ({c})| : le centre est {c}." }] },
-          { nom: "Intervalle → centre ou rayon", cle: "inverse", niveau: "difficile",
+          { nom: "Intervalle → centre ou rayon", cle: "inverse",
             enonces: ["L'intervalle {I} est l'ensemble des réels x tels que |x − c| ≤ r. Donner {quoi}."], reponse: "{rep}",
             corrige: "Le centre est le milieu : c = " + F("{a} + {b}", 2) + " = {c} ; le rayon est la demi-longueur : r = " + F("{b} − {aRel}", 2) + " = {r}. Réponse : <strong>{rep}</strong>.",
             erreurs: [{ si: "la longueur au lieu du rayon", message: "Le rayon est la moitié de la longueur de l'intervalle." }] }

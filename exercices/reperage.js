@@ -50,8 +50,8 @@ const AUTOS_REPERAGE = (function () {
         corrige: "On lit l'abscisse sur l'axe horizontal, puis l'ordonnée sur l'axe vertical : {nom}<strong>{sol}</strong>.",
         erreurs: [],
         variantes: [
-          { nom: "Coordonnées entières", cle: "entiers", niveau: "facile", poids: 2 },
-          { nom: "Coordonnées à 0,5 près", cle: "demis", niveau: "difficile" }
+          { nom: "Coordonnées entières", cle: "entiers", poids: 4 },
+          { nom: "Coordonnées à 0,5 près", cle: "demis" }
         ]
       },
       generer(opts) {
@@ -92,15 +92,15 @@ const AUTOS_REPERAGE = (function () {
         reponse: "{sol}",
         consigne: "Écris (x ; y).",
         variantes: [
-          { nom: "Milieu à coordonnées entières", cle: "entier", niveau: "facile", poids: 2,
+          { nom: "Milieu à coordonnées entières", cle: "entier", poids: 8,
             enonces: ["Soit {A} et {B}. Calculer les coordonnées du milieu I de [AB]."],
             corrige: "{calcul}, donc I<strong>{sol}</strong>.",
             erreurs: [{ si: "demi-différence au lieu de demi-somme", message: "Le milieu se calcule avec la somme des coordonnées, divisée par 2." }] },
-          { nom: "Milieu à coordonnées décimales", cle: "decimal", niveau: "difficile",
+          { nom: "Milieu à coordonnées décimales", cle: "decimal",
             enonces: ["Soit {A} et {B}. Calculer les coordonnées du milieu I de [AB]."],
             corrige: "{calcul}, donc I<strong>{sol}</strong>.",
             erreurs: [{ si: "demi-différence au lieu de demi-somme", message: "Le milieu se calcule avec la somme des coordonnées, divisée par 2." }] },
-          { nom: "Retrouver une extrémité", cle: "symetrique", niveau: "difficile",
+          { nom: "Retrouver une extrémité", cle: "symetrique",
             enonces: ["Soit {A} et {I}. I est le milieu de [AB] : calculer les coordonnées de B."],
             corrige: "x<sub>B</sub> = 2x<sub>I</sub> − x<sub>A</sub> et y<sub>B</sub> = 2y<sub>I</sub> − y<sub>A</sub> : {calcul}, donc B<strong>{sol}</strong>.",
             erreurs: [{ si: "milieu de [AI] calculé", message: "I est le milieu de [AB] : B est « de l'autre côté » de I, x<sub>B</sub> = 2x<sub>I</sub> − x<sub>A</sub>." }] }
@@ -144,15 +144,15 @@ const AUTOS_REPERAGE = (function () {
         trous: { A: "A", B: "B", detail: "le calcul de AB²", ab2: "AB²", r: "le résultat" },
         reponse: "{r}",
         variantes: [
-          { nom: "Calculer AB²", cle: "carre", niveau: "facile",
+          { nom: "Calculer AB²", cle: "carre", poids: 4,
             enonces: ["Soit {A} et {B}. Calculer AB²."],
             corrige: "{detail} : AB² = <strong>{r}</strong>.",
             erreurs: [{ si: "carrés oubliés", message: "Il faut élever chaque écart au carré." }] },
-          { nom: "AB entier", cle: "entier", niveau: "facile", poids: 2,
+          { nom: "AB entier", cle: "entier", poids: 8,
             enonces: ["Soit {A} et {B}. Calculer la distance AB."],
             corrige: "{detail}, donc AB = √{ab2} = <strong>{r}</strong>.",
             erreurs: [{ si: "AB² au lieu de AB", message: "C'est AB². Il reste à prendre la racine carrée." }] },
-          { nom: "AB = k√m", cle: "racine", niveau: "difficile", poids: 2,
+          { nom: "AB = k√m", cle: "racine", poids: 3,
             enonces: ["Soit {A} et {B}. Calculer la distance AB (valeur exacte simplifiée)."],
             consigne: "Utilise la touche √.",
             corrige: "{detail}, donc AB = √{ab2} = <strong>{r}</strong>.",
@@ -198,8 +198,8 @@ const AUTOS_REPERAGE = (function () {
         corrige: "{carres}. {raison} : ABC est <strong>{rep}</strong>.",
         erreurs: [{ si: "une autre nature", message: "Compare les trois carrés : {raison}." }],
         variantes: [
-          { nom: "Isocèle ou rectangle", cle: "simple", niveau: "facile", poids: 2 },
-          { nom: "Isocèle rectangle ou quelconque", cle: "complet", niveau: "difficile" }
+          { nom: "Isocèle ou rectangle", cle: "simple", poids: 4 },
+          { nom: "Isocèle rectangle ou quelconque", cle: "complet" }
         ]
       },
       generer(opts) {
@@ -260,8 +260,8 @@ const AUTOS_REPERAGE = (function () {
         corrige: "{detail}. ABCD est <strong>{rep}</strong>.",
         erreurs: [{ si: "une nature moins précise ou fausse", message: "Vérifie les trois critères dans l'ordre : même milieu des diagonales, diagonales de même longueur, côtés consécutifs égaux." }],
         variantes: [
-          { nom: "Parallélogramme, rectangle ou losange", cle: "simple", niveau: "facile", poids: 2 },
-          { nom: "Avec carré et « aucun des quatre »", cle: "complet", niveau: "difficile" }
+          { nom: "Parallélogramme, rectangle ou losange", cle: "simple", poids: 4 },
+          { nom: "Avec carré et « aucun des quatre »", cle: "complet" }
         ]
       },
       generer(opts) {
@@ -320,8 +320,8 @@ const AUTOS_REPERAGE = (function () {
         erreurs: [{ si: "B + C − A (mauvais ordre)", message: "Dans ABCD, les sommets opposés sont A et C, puis B et D : D = A + C − B." },
                   { si: "A + B − C", message: "Dans ABCD, les sommets opposés sont A et C, puis B et D : D = A + C − B." }],
         variantes: [
-          { nom: "ABCD", cle: "abcd", niveau: "facile" },
-          { nom: "Avec des négatifs", cle: "negatifs", niveau: "difficile" }
+          { nom: "ABCD", cle: "abcd", poids: 4 },
+          { nom: "Avec des négatifs", cle: "negatifs" }
         ]
       },
       generer(opts) {

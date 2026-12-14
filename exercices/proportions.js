@@ -70,7 +70,7 @@ const AUTOS_PROPORTIONS = (function () {
       generer(opts) {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts);
-        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.difficile);
+        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.rares);
         const N = effectif(p), n = arrondi(N * p / 100), s = simplifier(n, N);
         const v = Object.assign(varsContexte(), {
           N: nombre(N), n: nombre(n), p: nombre(p), pDec: nombre(p / 100),
@@ -134,7 +134,7 @@ const AUTOS_PROPORTIONS = (function () {
       generer(opts) {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts);
-        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.difficile);
+        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.rares);
         const N = effectif(p, t.V.cle === "remise" ? 400 : undefined), n = arrondi(N * p / 100);
         const v = Object.assign(varsContexte(), {
           p: nombre(p), N: nombre(N), n: nombre(n), pDec: nombre(p / 100), reste: nombre(100 - p),
@@ -187,7 +187,7 @@ const AUTOS_PROPORTIONS = (function () {
       generer(opts) {
         opts = opts || {};
         const m = this.modele, t = tirerVariante(m, opts);
-        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.difficile);
+        const p = dosage(m.valeurs.p.faciles, m.valeurs.p.difficiles, t.rares);
         const N = effectif(p), n = arrondi(N * p / 100);
         const v = Object.assign(varsContexte(), { p: nombre(p), n: nombre(n), N: nombre(N), pDec: nombre(p / 100) });
         return fabriquer(t.V, opts, v, {
@@ -227,40 +227,40 @@ const AUTOS_PROPORTIONS = (function () {
                  calcul: "le calcul de la variante 3 : passage par le dénominateur 100 si b divise 100, sinon division a ÷ b",
                  simplif: "nombre par lequel on simplifie p/100", nom: "nom usuel (« le quart »…)" },
         variantes: [
-          { nom: "% → décimal", cle: "pc-dec",
+          { nom: "% → décimal", cle: "pc-dec", poids: 4,
             enonces: ["Écrire {p} % sous forme décimale."], reponse: "{d}",
             corrige: "{p} % = {p}/100 = <strong>{d}</strong>.",
             astuce: "Diviser par 100, c'est décaler la virgule de 2 rangs vers la gauche : {p} → {d}.",
             erreurs: [{ si: "p ÷ 10", message: "Diviser par 100 : on décale la virgule de 2 rangs, pas d'un seul." },
                       { si: "p", message: "Il faut diviser par 100." }] },
-          { nom: "décimal → %", cle: "dec-pc",
+          { nom: "décimal → %", cle: "dec-pc", poids: 4,
             enonces: ["Écrire {d} sous forme de pourcentage."], reponse: "{p} %",
             corrige: "{d} = {p}/100 = <strong>{p} %</strong>.",
             astuce: "Multiplier par 100, c'est décaler la virgule de 2 rangs vers la droite : {d} → {p}.",
             erreurs: [{ si: "d × 10", message: "Multiplier par 100 : on décale la virgule de 2 rangs, pas d'un seul." },
                       { si: "d", message: "Pour passer en %, on multiplie par 100." }] },
-          { nom: "fraction → %", cle: "frac-pc",
+          { nom: "fraction → %", cle: "frac-pc", poids: 4,
             enonces: ["Écrire {frac} sous forme de pourcentage."], reponse: "{p} %",
             corrige: "{calcul} = <strong>{p} %</strong>.",
             astuces: { selon: "le dénominateur b", carte: [
               { cle: "sur100", quand: "b divise 100", texte: "On multiplie le numérateur et le dénominateur par {k} pour obtenir un dénominateur de 100." },
               { cle: "autre", quand: "b ne divise pas 100 (b = 8)", texte: null }] },
             erreurs: [{ si: "d (l'écriture décimale)", message: "C'est l'écriture décimale. En %, on multiplie par 100." }] },
-          { nom: "% → fraction irréductible", cle: "pc-frac",
+          { nom: "% → fraction irréductible", cle: "pc-frac", poids: 4,
             enonces: ["Écrire {p} % sous forme de fraction irréductible."], reponse: "{a}/{b}",
             corrige: "{p} % = {p}/100 = <strong>{frac}</strong> (on simplifie par {simplif}).",
             astuces: { selon: "p", carte: [
               { cle: "entier", quand: "p est entier", texte: "On divise le numérateur et le dénominateur par {simplif} : {p} ÷ {simplif} = {a} et 100 ÷ {simplif} = {b}." },
               { cle: "autre", quand: "p à virgule (12,5 %, 37,5 %)", texte: null }] },
             erreurs: [] },
-          { nom: "fraction → décimal", cle: "frac-dec",
+          { nom: "fraction → décimal", cle: "frac-dec", poids: 4,
             enonces: ["Écrire {frac} sous forme décimale."], reponse: "{d}",
             corrige: "{frac} = {a} ÷ {b} = <strong>{d}</strong>.",
             astuces: { selon: "le dénominateur b", carte: [
               { cle: "sur100", quand: "b divise 100", texte: "On écrit la fraction sur 100 : {sur100} = {d}." },
               { cle: "autre", quand: "b ne divise pas 100", texte: null }] },
             erreurs: [{ si: "b ÷ a (division à l'envers)", message: "Tu as divisé {b} par {a} : c'est {a} ÷ {b}." }] },
-          { nom: "nom usuel → %", cle: "nom-pc", niveau: "facile",
+          { nom: "nom usuel → %", cle: "nom-pc", poids: 3,
             enonces: ["{Nom} d'une quantité, cela représente quel pourcentage de cette quantité ?"], reponse: "{p} %",
             corrige: "{Nom} = {frac} = {d} = <strong>{p} %</strong>.",
             erreurs: [{ si: "d (l'écriture décimale)", message: "C'est l'écriture décimale. En %, on multiplie par 100." }] }
@@ -271,7 +271,7 @@ const AUTOS_PROPORTIONS = (function () {
         const m = this.modele, t = tirerVariante(m, opts), cle = t.V.cle;
         const NOMS = { "1/2": "la moitié", "1/4": "le quart", "3/4": "les trois quarts", "1/5": "le cinquième", "1/10": "le dixième" };
         const liste = cle === "nom-pc" ? Object.keys(NOMS) : null;
-        const f = (liste ? choix(liste) : dosage(m.valeurs.fraction.faciles, m.valeurs.fraction.difficiles, t.difficile)).split("/");
+        const f = (liste ? choix(liste) : dosage(m.valeurs.fraction.faciles, m.valeurs.fraction.difficiles, t.rares)).split("/");
         const a = Number(f[0]), b = Number(f[1]);
         const p = arrondi(100 * a / b), d = arrondi(a / b), k = 100 % b === 0 ? 100 / b : null;
         const sur100 = k ? F(a, b) + " = " + F(a + " × " + k, b + " × " + k) + " = " + F(nombre(p), 100) : "";
@@ -364,8 +364,8 @@ const AUTOS_PROPORTIONS = (function () {
         const c = choix(C), va = m.valeurs;
         let p1, p2, r;
         do {
-          p1 = t.difficile ? choix(va.p1.difficiles) : choix(va.p1.faciles);
-          p2 = t.difficile ? choix(va.p2.difficiles) : choix(va.p2.faciles);
+          p1 = t.rares ? choix(va.p1.difficiles) : choix(va.p1.faciles);
+          p2 = t.rares ? choix(va.p2.difficiles) : choix(va.p2.faciles);
           r = arrondi(p1 * p2 / 100);
         } while (!Number.isInteger(arrondi(r * 10, 6)));
         const carte = trouverAstuce(ASTUCES_POURCENTAGE, p2);

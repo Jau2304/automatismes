@@ -579,7 +579,7 @@ body.avec-maj main { padding-bottom: calc(var(--nav) + env(safe-area-inset-botto
 .graphique.venn { max-height: 32vh; }
 
 /* ---------- v0.11 ---------- */
-/* Interrupteurs (série mélangée) */
+/* Interrupteurs (séries aléatoires) */
 .bascule { flex: none; width: 46px; height: 28px; border-radius: 14px; border: 0; padding: 0; cursor: pointer;
   background: #c9d2de; position: relative; transition: background .15s; }
 .bascule span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
@@ -587,8 +587,6 @@ body.avec-maj main { padding-bottom: calc(var(--nav) + env(safe-area-inset-botto
 .bascule.on { background: var(--vert, #2b8a3e); }
 .bascule.on span { left: 21px; }
 .bascule.grise { opacity: .45; cursor: default; }
-.reglage-melange { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reglage-melange .aide { display: block; margin: 2px 0 0; }
 .auto-tete { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .auto-tete .auto-titre { flex: 1; margin-bottom: 0; }
 .auto.exclu .auto-titre { color: var(--gris, #6b7280); }
@@ -601,14 +599,95 @@ body.avec-maj main { padding-bottom: calc(var(--nav) + env(safe-area-inset-botto
 .stat-auto + .stat-auto { margin-top: 10px; }
 .stat-auto .stat-ligne { font-weight: 500; }
 /* Signalement, nouveautés */
-.lien.signaler { margin-top: 6px; color: var(--gris, #6b7280); }
+.lien.signaler { display: block; margin-top: 18px; color: var(--gris, #6b7280); }
 .signale { color: var(--vert, #2b8a3e); font-weight: 600; }
 .signal-question { background: var(--fond, #f4f6f9); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: .95rem; max-height: 22vh; overflow: auto; }
 #signalement textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: 10px; border-radius: 10px;
   border: 2px solid #c9d2de; margin: 6px 0 12px; resize: vertical; }
 #signalement .bouton + .bouton { margin-top: 8px; }
 .nouveautes-texte { margin: 10px 0 16px; line-height: 1.5; }
+.nouveautes-version { font-size: .95rem; color: var(--bleu); margin: 14px 0 0; }
 /* Version de test */
 .bandeau-essai { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: #c92a2a; color: #fff; text-align: center;
   font-size: .72rem; font-weight: 700; letter-spacing: .05em; padding: 2px 0; pointer-events: none; }
 body.essai { padding-top: 18px; }
+
+/* Avertissement réservé à la version de test */
+.conseil.alerte-prof { background: #fde2e1; border-color: #c92a2a; color: #7a1515; }
+
+/* ---------- v0.11.2 ---------- */
+.inclure { display: flex; align-items: center; gap: 10px; }
+.inclure span { font-size: .8rem; line-height: 1.25; color: var(--gris); }
+.inclure { justify-content: space-between; }
+.auto .inclure { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--gris-clair); }
+.bouton.gros + .liste-autos { margin-top: 16px; }
+/* Calcul ligne par ligne (équations) : signes = alignés, opération entre deux lignes */
+.etapes { display: grid; grid-template-columns: auto auto 1fr; column-gap: .35em; row-gap: 1px;
+  align-items: center; margin: 8px 0 10px; }
+.etapes .g { text-align: right; white-space: nowrap; }
+.etapes .d { white-space: nowrap; }
+.etapes .op { grid-column: 1 / -1; font-size: .85rem; color: var(--gris); font-style: italic; padding: 1px 0 1px .6em; }
+.etapes .op::before { content: "↓ "; font-style: normal; }
+.fiche-contenu ul { margin: 0 0 12px; padding-left: 1.3em; }
+.fiche-contenu .exemple { margin-bottom: 12px; }
+
+/* ---------- v0.11.3 ---------- */
+/* Réponse en deux cases : on touche une case pour la remplir */
+.saisies-deux { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.champ { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; }
+.champ-titre { display: block; font-size: .85rem; font-weight: 600; color: var(--gris); margin: 0 2px 3px; }
+.champ .saisie { margin-top: 0; min-height: 50px; font-size: 1.3rem; border-color: #c9d2de; }
+.champ .saisie .curseur { display: none; }
+.champ.actif .saisie { border-color: var(--bleu); }
+.champ.actif .saisie .curseur { display: inline-block; }
+.champ.actif .champ-titre { color: var(--bleu); }
+.champ .saisie.juste { border-color: var(--vert); }
+.champ .saisie.faux { border-color: var(--rouge); }
+.saisies-deux .saisie.vide::before { content: "Touche ici pour écrire"; }
+.saisies-deux .champ.actif .saisie.vide::before { content: "Ta réponse"; }
+/* Automatisme pas encore disponible */
+.auto.bientot-auto { background: transparent; box-shadow: none; border: 1.5px dashed #cdd4de; }
+.auto.bientot-auto .auto-titre { color: #98a1ae; font-weight: 500; }
+.auto.bientot-auto .auto-tete { margin-bottom: 0; }
+
+/* ---------- v0.11.4 ---------- */
+/* Droite numérique (intervalles) */
+.graphique.droite { max-width: 380px; max-height: none; }
+.droite .axe-droite { stroke: #475569; stroke-width: 1.5; }
+.droite .intervalle-trait { stroke: var(--bleu); stroke-width: 6; stroke-linecap: butt; opacity: .55; }
+.droite .crochet { fill: none; stroke: var(--bleu); stroke-width: 2.6; stroke-linejoin: miter; }
+.droite text { font-size: 14px; fill: var(--texte); }
+
+/* Carte de thème en deux parties : le bouton du thème, puis une bande pour l'interrupteur */
+.theme-carte { display: flex; flex-direction: column; border-radius: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.theme-carte .theme { box-shadow: none; cursor: pointer; font: inherit; color: inherit; }
+.theme-carte .theme:active { background: #f4f7fb; }
+.theme-carte .theme.avec-bande { border-radius: 12px 12px 0 0; }
+.theme-inclure { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 12px 6px 16px; background: #f7f9fc; border-top: 1px solid var(--gris-clair); border-radius: 0 0 12px 12px; }
+.theme-inclure span { font-size: .8rem; color: var(--gris); }
+.theme-carte.exclu .theme-nom { color: var(--gris); }
+.chevron { flex: none; font-size: 1.6rem; line-height: 1; color: var(--gris); margin-left: 2px; }
+
+/* ---------- v0.11.6 ---------- */
+/* Série Révision */
+.carte-revision { margin-top: 10px; background: linear-gradient(135deg, #7c4a03, #b8740f); }
+/* Nature d'une suite : la raison sous les boutons */
+.raison-ligne { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.raison-ligne .champ-titre { margin: 0; font-size: 1rem; color: var(--texte); }
+.raison-ligne .saisie { flex: 1; margin: 0; min-height: 48px; font-size: 1.3rem; border-color: var(--bleu); }
+/* Programme Python à trous */
+pre.code { margin: 12px 0 4px; padding: 12px 12px; background: #1e293b; color: #e2e8f0; border-radius: 12px;
+  font: 500 .92rem/1.75 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-x: auto; }
+pre.code .mot { color: #f9a8d4; }
+pre.code .com { color: #94a3b8; font-style: italic; }
+pre.code .trou { display: inline-block; vertical-align: middle; padding: 0; margin: 0 2px; border: 0; background: none; font: inherit; color: inherit; }
+pre.code .trou .saisie { display: inline-flex; align-items: center; min-width: 64px; min-height: 30px; margin: 0; padding: 0 8px;
+  font: inherit; font-size: .95rem; background: #334155; color: #fff; border: 1.5px dashed #94a3b8; border-radius: 6px; }
+pre.code .trou.actif .saisie { border: 2px solid #60a5fa; background: #1e3a5f; }
+pre.code .trou .saisie.vide::before { content: "…"; color: #94a3b8; }
+pre.code .trou .saisie .curseur { display: none; }
+pre.code .trou.actif .saisie .curseur { display: inline-block; }
+pre.code .trou .saisie.juste { border: 2px solid var(--vert); }
+pre.code .trou .saisie.faux { border: 2px solid var(--rouge); }
+.clavier-extra .k-code { font-family: ui-monospace, Menlo, Consolas, monospace; }

@@ -50,13 +50,13 @@ const AUTOS_RACINES = (function () {
         consigne: "Utilise la touche √ si besoin.",
         corrige: "{expr} = {etape} = <strong>{r}</strong>.",
         variantes: [
-          { nom: "√n = k√m", cle: "simplifier", niveau: "facile", poids: 2,
+          { nom: "√n = k√m", cle: "simplifier", poids: 2,
             erreurs: [{ si: "√(n/k²) mal sorti (k² au lieu de k)", message: "On sort la racine du carré : √{k2} = {k}, pas {k2}." }] },
-          { nom: "Produit √a × √b", cle: "produit", niveau: "facile",
+          { nom: "Produit √a × √b", cle: "produit",
             erreurs: [] },
-          { nom: "Carré (k√m)²", cle: "carre", niveau: "facile",
+          { nom: "Carré (k√m)²", cle: "carre",
             erreurs: [{ si: "seul k au carré", message: "(k√m)² = k² × (√m)² = k² × m : les deux facteurs sont au carré." }] },
-          { nom: "Quotient √a / √b", cle: "quotient", niveau: "difficile",
+          { nom: "Quotient √a / √b", cle: "quotient",
             erreurs: [] }
         ]
       },
@@ -112,11 +112,11 @@ const AUTOS_RACINES = (function () {
         consigne: "Utilise la touche √ si besoin.",
         corrige: "{expr} = {etape} = <strong>{r}</strong>.",
         variantes: [
-          { nom: "a√m + b√m", cle: "somme", niveau: "facile",
+          { nom: "a√m + b√m", cle: "somme", poids: 11,
             erreurs: [{ si: "racines additionnées (√2 + √2 = √4)", message: "On regroupe comme des x : a√m + b√m = (a + b)√m." }] },
-          { nom: "Simplifier puis additionner", cle: "somme-simplifier", niveau: "difficile",
+          { nom: "Simplifier puis additionner", cle: "somme-simplifier",
             erreurs: [] },
-          { nom: "Développer", cle: "developper", niveau: "difficile", poids: 2,
+          { nom: "Développer", cle: "developper", poids: 2,
             erreurs: [{ si: "double produit oublié", message: "(a + b)² = a² + 2ab + b² : n'oublie pas le double produit." }] }
         ]
       },
@@ -181,9 +181,9 @@ const AUTOS_RACINES = (function () {
         consigne: "Utilise la touche √ ; écris par exemple (√3+1)/2.",
         corrige: "{expr} = {etape} = <strong>{rHTML}</strong>.",
         variantes: [
-          { nom: "k / √a", cle: "simple", niveau: "facile",
+          { nom: "k / √a", cle: "simple", poids: 4,
             erreurs: [] },
-          { nom: "Quantité conjuguée", cle: "conjugue", niveau: "difficile", poids: 2,
+          { nom: "Quantité conjuguée", cle: "conjugue",
             erreurs: [{ si: "mauvais signe dans la conjuguée", message: "On multiplie par la quantité conjuguée : on change le signe entre √a et b." }] }
         ]
       },

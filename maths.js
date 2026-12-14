@@ -244,18 +244,42 @@ const M = (function () {
     return termes;
   }
 
-  function controleForme(s, forme) {
+  // Un trou d'un programme Python : expression (comparée en valeur), nombre, ou condition (a < b…)
+  function verifierTrou(saisie, pa) {
+    const s = normaliser(saisie).replace(/\*\*/g, "^");
+    const lettres = pa.lettres || [];
+    const lire = function (t) { try { return analyser(t, lettres); } catch (e) { return null; } };
+    if (pa.genre === "condition") {
+      const m = /^(.+?)(<=|>=|==|!=|<|>)(.+)$/.exec(s);
+      if (!m) return { valide: false, message: "Écris une condition, par exemple u < 100 (touches <, <=, >, >=)." };
+      const g = lire(m[1]), d = lire(m[3]);
+      if (!g || !d) return { valide: false, message: "La condition est mal écrite. Vérifie-la." };
+      const miroir = { "<": ">", ">": "<", "<=": ">=", ">=": "<=", "==": "==", "!=": "!=" };
+      const memeCotes = memeFonction(g, pa.gauche, lettres) && memeFonction(d, pa.droite, lettres);
+      const cotesInverses = memeFonction(g, pa.droite, lettres) && memeFonction(d, pa.gauche, lettres);
+      const ok = (memeCotes && m[2] === pa.op) || (cotesInverses && m[2] === miroir[pa.op]);
+      return { valide: true, ok: ok, op: m[2], bonsTermes: memeCotes || cotesInverses };
+    }
+    const f = lire(s);
+    if (!f) return { valide: false, message: "Cette case est mal écrite. Vérifie-la." };
+    return { valide: true, ok: memeFonction(f, pa.reponseFonction, lettres.length ? lettres : ["x"]), fonction: f };
+  }
+
+  function controleForme(s, forme, lettres) {
     s = normaliser(s);
     if (forme === "reduite" || forme === "developpee") {
       const msg = forme === "reduite"
         ? "C'est égal, mais pas encore réduit : regroupe les termes de même nature."
         : "C'est égal, mais pas encore développé et réduit.";
       if (/[()\/%]/.test(s)) return msg;
+      // une seule lettre (x par défaut, ou h…) ; termes k, k·L, k·L², k·L³, k·L^n
+      const L = (lettres && lettres.length === 1 ? lettres[0] : "x").replace(/[^a-z]/g, "");
+      const re = new RegExp("^(\\d+(?:\\.\\d+)?)?\\*?(" + L + ")?(²|³|\\^\\d+)?$");
       const degres = {};
       for (const terme of decouperTermes(s)) {
-        const m = /^(\d+(?:\.\d+)?)?\*?(x(?:²|\^2)?)?$/.exec(terme);
-        if (!m || (!m[1] && !m[2])) return msg;
-        const d = !m[2] ? 0 : m[2] === "x" ? 1 : 2;
+        const m = re.exec(terme);
+        if (!m || (!m[1] && !m[2]) || (m[3] && !m[2])) return msg;
+        const d = !m[2] ? 0 : !m[3] ? 1 : m[3] === "²" ? 2 : m[3] === "³" ? 3 : Number(m[3].slice(1));
         if (degres[d]) return msg;
         degres[d] = true;
       }
@@ -445,14 +469,100 @@ const M = (function () {
     const s = normaliser(brut);
     const lettres = q.lettres || ["x"];
 
+    if (q.type === "inegalite") {
+      // une inégalité (x > 3, 3 < x, −2 ≤ x < 5), ou plusieurs reliées par « ou »
+      const parties = s.replace(/≤/g, "<=").replace(/≥/g, ">=").split("ou").filter(function (x) { return x !== ""; });
+      const message = "Écris une inégalité avec x, par exemple −2 ≤ x < 5 ou x > 3 (et « ou » pour une réunion).";
+      const liste = [];
+      const OP = "(<=|<|>=|>)";
+      const nb = function (t) { return lireNombreSimple(t, true); };
+      // « x op a » → intervalle
+      const versI = function (op, a) {
+        return op === "<" ? { a: -Infinity, b: a, fa: false, fb: false } : op === "<=" ? { a: -Infinity, b: a, fa: false, fb: true }
+          : op === ">" ? { a: a, b: Infinity, fa: false, fb: false } : { a: a, b: Infinity, fa: true, fb: false };
+      };
+      const inverse = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+      for (const pa of parties) {
+        let m;
+        if ((m = new RegExp("^x" + OP + "([^<>=x]+)$").exec(pa))) {
+          const a = nb(m[2]); if (a === null) return { valide: false, message: message };
+          liste.push(versI(m[1], a));
+        } else if ((m = new RegExp("^([^<>=x]+)" + OP + "x$").exec(pa))) {
+          const a = nb(m[1]); if (a === null) return { valide: false, message: message };
+          liste.push(versI(inverse[m[2]], a));
+        } else if ((m = new RegExp("^([^<>=x]+)" + OP + "x" + OP + "([^<>=x]+)$").exec(pa))) {
+          const a = nb(m[1]), b = nb(m[4]), o1 = m[2], o2 = m[3];
+          if (a === null || b === null) return { valide: false, message: message };
+          const croissant = o1[0] === "<" && o2[0] === "<", decroissant = o1[0] === ">" && o2[0] === ">";
+          if (!croissant && !decroissant) return { valide: false, message: "Dans un encadrement, les deux symboles vont dans le même sens (a < x < b)." };
+          if (croissant) liste.push({ a: a, b: b, fa: o1 === "<=", fb: o2 === "<=" });
+          else liste.push({ a: b, b: a, fa: o2 === ">=", fb: o1 === ">=" });
+        } else return { valide: false, message: message };
+      }
+      if (!liste.length) return { valide: false, message: message };
+      return { valide: true, ok: memeIntervalles(liste, q.reponse), intervalles: liste };
+    }
+
+    if (q.type === "nature") {
+      // « nature|raison » : la raison n'est demandée que pour arithmétique ou géométrique
+      const m = String(saisie || "").split("|");
+      const nat = m[0];
+      if (q.choix.indexOf(nat) < 0) return { valide: false, message: "Choisis la nature de la suite." };
+      const avecRaison = nat !== q.choix[2];
+      let raison = null;
+      if (avecRaison) {
+        raison = lireNombreSimple(normaliser(m[1] || ""), true);
+        if (raison === null) return { valide: false, message: "Écris la raison (un nombre ou une fraction)." };
+      }
+      const natureOk = nat === q.reponse.nature;
+      const raisonOk = !avecRaison || (natureOk && proche(raison, q.reponse.raison));
+      return { valide: true, ok: natureOk && raisonOk, natureOk: natureOk, raisonOk: raisonOk, nature: nat, raison: raison };
+    }
+
+    if (q.type === "code") {
+      // lignes de Python à trous : une case par trou, séparées par « | »
+      const morceaux = String(saisie || "").split("|");
+      if (q.parties.some(function (_, i) { return !(morceaux[i] || "").trim(); })) return { valide: false, message: "Remplis toutes les cases du programme." };
+      const r = q.parties.map(function (pa, i) { return verifierTrou(morceaux[i], pa); });
+      for (let i = 0; i < r.length; i++) if (!r[i].valide) return { valide: false, message: (r.length > 1 ? "Case " + (i + 1) + " : " : "") + r[i].message };
+      return { valide: true, ok: r.every(function (x) { return x.ok; }), parties: r };
+    }
+
+    if (q.type === "deux") {
+      // deux listes de solutions séparées par « | » (par ex. valeurs interdites | solutions)
+      const morceaux = String(saisie || "").split("|");
+      if (morceaux.length !== 2 || q.parties.some(function (_, i) { return !(morceaux[i] || "").trim(); })) {
+        return { valide: false, message: "Remplis les deux cases (touche ∅ si une liste est vide)." };
+      }
+      const r = q.parties.map(function (pa, i) {
+        return verifier(morceaux[i], { type: "solutions", reponse: pa.reponse, avecRacine: q.avecRacine });
+      });
+      for (let i = 0; i < r.length; i++) if (!r[i].valide) return { valide: false, message: q.parties[i].titre + " : " + r[i].message };
+      return { valide: true, ok: r.every(function (x) { return x.ok; }), parties: r };
+    }
+
     if (q.type === "solutions") {
       if (s === "∅") return { valide: true, ok: q.reponse.length === 0, valeurs: [] };
       const parties = s.replace(/[{}]/g, "").split(";").filter(function (x) { return x !== ""; });
-      const valeurs = parties.map(function (x) { return lireNombreSimple(x, true); });
+      // avecRacine : une solution peut s'écrire avec √ (valeur exacte simplifiée exigée)
+      const valeurs = parties.map(function (x) {
+        const v = lireNombreSimple(x, true);
+        if (v !== null || !q.avecRacine) return v;
+        try { const f = analyser(x, []), w = f({}); return isFinite(w) ? w : null; } catch (e) { return null; }
+      });
       if (!parties.length || valeurs.some(function (v) { return v === null; })) {
-        return { valide: false, message: "Écris chaque solution (un nombre ou une fraction), séparées par « ; »." };
+        return { valide: false, message: q.avecRacine ? "Écris chaque solution (un nombre, une fraction ou une valeur exacte avec √), séparées par « ; »."
+          : "Écris chaque solution (un nombre ou une fraction), séparées par « ; »." };
       }
-      return { valide: true, ok: memeListe(valeurs, q.reponse), valeurs: valeurs };
+      const ok = memeListe(valeurs, q.reponse);
+      if (ok && q.avecRacine) {
+        for (const x of parties) {
+          if (x.indexOf("√") < 0) continue;
+          const pb = controleForme(x, "racine");
+          if (pb) return { valide: false, message: pb };
+        }
+      }
+      return { valide: true, ok: ok, valeurs: valeurs };
     }
 
     if (q.type === "choix") {
@@ -509,7 +619,7 @@ const M = (function () {
         return { valide: false, message: "Donne la valeur exacte, avec √ (pas une valeur approchée)." };
       }
       if (ok && q.forme) {
-        const pb = controleForme(e, q.forme);
+        const pb = controleForme(e, q.forme, q.lettres);
         if (pb) return { valide: false, message: pb };
       }
       return { valide: true, ok: ok, fonction: f };

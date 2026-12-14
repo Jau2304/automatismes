@@ -4,9 +4,8 @@
    Réglages
    ============================================================ */
 
-// Version de l'app : lue dans index.html (balise <meta name="version-app">).
-const VERSION_APP =
-  (document.querySelector('meta[name="version-app"]') || {}).content || "?";
+// Version de l'app : réglée dans config.js (CONFIG.VERSION).
+const VERSION_APP = typeof CONFIG !== "undefined" && CONFIG.VERSION ? CONFIG.VERSION : "?";
 
 // Nom de la sauvegarde dans la mémoire du téléphone. NE JAMAIS CHANGER.
 const CLE_SAUVEGARDE = "automatismes-stmg";
@@ -112,7 +111,7 @@ function progressionDe(d, classeId) {
   if (!p || typeof p !== "object") p = d.classes[classeId] = {};
   if (!Array.isArray(p.historique)) p.historique = [];   // { a: automatisme, th: thème, ok: bool, t: date (ms) }
   if (!Array.isArray(p.series)) p.series = [];           // { t, type, th, a, score, sur, duree (s) }
-  // Choix de l'élève pour la série mélangée (thèmes et automatismes exclus)
+  // Choix de l'élève pour les séries aléatoires (thèmes et automatismes exclus)
   if (!p.exclus || typeof p.exclus !== "object") p.exclus = {};
   if (!Array.isArray(p.exclus.themes)) p.exclus.themes = [];
   if (!Array.isArray(p.exclus.autos)) p.exclus.autos = [];
@@ -210,8 +209,9 @@ function trouverAuto(id) {
 }
 
 // Automatismes actifs d'un thème (actif: false = masqué, pas encore au programme)
+// (bientot: true = affiché grisé « Bientôt » dans la page du thème, sans question)
 function autosActifs(th) {
-  return th.automatismes.filter(function (a) { return a.actif !== false; });
+  return th.automatismes.filter(function (a) { return a.actif !== false && !a.bientot; });
 }
 
 function themesActifs() {
@@ -354,7 +354,7 @@ function statsTheme(themeId) {
   return r;
 }
 
-// Choix de l'élève pour la série mélangée
+// Choix de l'élève pour les séries aléatoires
 function themeExclu(th) { return prog().exclus.themes.indexOf(th.id) >= 0; }
 function autoExclu(a) { return prog().exclus.autos.indexOf(a.id) >= 0; }
 function basculer(liste, id) {
@@ -362,7 +362,25 @@ function basculer(liste, id) {
   if (i >= 0) liste.splice(i, 1); else liste.push(id);
   ecrireSauvegarde();
 }
-// Les paires [thème, automatisme] qui peuvent tomber dans la série mélangée
+// Série Révision (config.js, REVISION) : liste d'automatismes de la classe, ou rien
+function listeRevision() {
+  const R = typeof CONFIG !== "undefined" && CONFIG.REVISION;
+  const l = R && R[donnees.profil.classe];
+  return Array.isArray(l) && l.length ? l : null;
+}
+function titreRevision() { return (CONFIG.REVISION && CONFIG.REVISION.titre) || "Série Révision"; }
+// Les paires [thème, automatisme] de la Série Révision (les interrupteurs ne comptent pas)
+function poolRevision() {
+  const pool = [];
+  for (const id of listeRevision() || []) {
+    for (const th of classeActuelle().themes) {
+      const a = th.visible !== false && autosActifs(th).find(function (x) { return x.id === id; });
+      if (a) { pool.push([th, a]); break; }
+    }
+  }
+  return pool;
+}
+// Les paires [thème, automatisme] qui peuvent tomber dans la série aléatoire
 function poolMelange() {
   const pool = [];
   for (const th of themesBac()) {
@@ -383,7 +401,7 @@ function ecranProfil() {
       'et ouvre l\'app depuis l\'icône.</div>';
   }
   return '<div class="ecran sans-nav">' +
-    '<header class="bandeau"><h1>Automatismes</h1></header>' +
+    '<header class="bandeau"><h1>Automaths</h1></header>' +
     '<main>' + alerteStockage() + conseil +
       '<section class="carte">' +
         '<h2>Bienvenue&nbsp;!</h2>' +
@@ -442,26 +460,36 @@ function ecranAccueil() {
       const badge = st.n
         ? '<span class="pastille-stat ' + couleurReussite(st.n, st.pct) + '">' + st.pct + '&nbsp;%</span>'
         : "";
-      themes += '<button class="theme" data-action="theme" data-theme="' + th.id + '">' +
-        '<span class="theme-texte"><span class="theme-nom">' + echapper(th.titre) + '</span>' +
-        '<span class="theme-info">' + autosActifs(th).length + ' automatismes</span></span>' +
-        badge + '<span class="chevron">›</span></button>';
+      const inclus = !themeExclu(th);
+      themes += '<div class="theme-carte' + (th.serieBac && !inclus ? " exclu" : "") + '">' +
+        '<button class="theme' + (th.serieBac ? " avec-bande" : "") + '" data-action="theme" data-theme="' + th.id + '">' +
+          '<span class="theme-texte"><span class="theme-nom">' + echapper(th.titre) + '</span>' +
+          '<span class="theme-info">' + autosActifs(th).length + ' automatismes</span></span>' +
+          badge + '<span class="chevron">›</span></button>' +
+        (th.serieBac ? '<div class="theme-inclure"><span>Inclure ce thème dans les séries aléatoires</span>' +
+          interrupteur("basculer-theme", th.id, inclus, false, "Inclure « " + th.titre + " » dans les séries aléatoires") + '</div>' : "") +
+        '</div>';
     } else {
       themes += '<div class="theme inactif"><span class="theme-texte"><span class="theme-nom">' +
         echapper(th.titre) + '</span></span><span class="bientot">Bientôt</span></div>';
     }
   }
 
+  const alerteLien = ESSAI && typeof CONFIG !== "undefined" && CONFIG.SIGNALEMENT && !FORMULAIRE
+    ? '<div class="conseil alerte-prof">⚠️ <strong>Version de test</strong> : le lien SIGNALEMENT de config.js n\'est pas un lien pré-rempli valide (il doit contenir « usp=pp_url » et huit « entry. »). Le bouton « Signaler » est caché.</div>' : "";
   return '<div class="ecran">' +
-    '<header class="bandeau"><h1>Automatismes <span>' + echapper(classe.court) + '</span></h1></header>' +
-    '<main>' + alerteStockage() + conseil +
+    '<header class="bandeau"><h1>Automaths <span>' + echapper(classe.court) + '</span></h1></header>' +
+    '<main>' + alerteLien + alerteStockage() + conseil +
       '<p class="bonjour">Bonjour <strong>' + echapper(donnees.profil.pseudo) + '</strong> 👋</p>' +
       (classe.themes.length
         ? '<button class="carte-bac" data-action="serie-bac"' + (bacPossible ? "" : " disabled") + '>' +
             '<span class="cb-titre">🎯 ' + echapper(classe.serieMelangee) + '</span>' +
-            '<span class="cb-sous">' + (bacPossible || !themesBac().length ? NB_QUESTIONS_BAC + ' questions mélangées · chronométrée'
-              : "Tu as désactivé tous les automatismes : réactive-en dans les thèmes") + '</span>' +
+            '<span class="cb-sous">' + (bacPossible || !themesBac().length ? NB_QUESTIONS_BAC + ' questions sur n\'importe quel thème'
+              : "Tu as désactivé tous les thèmes ou automatismes : réactive-en avec les interrupteurs") + '</span>' +
           '</button>' +
+          (listeRevision() && poolRevision().length ? '<button class="carte-bac carte-revision" data-action="serie-revision">' +
+            '<span class="cb-titre">📝 ' + echapper(titreRevision()) + '</span>' +
+            '<span class="cb-sous">' + NB_QUESTIONS_THEME + ' questions pour préparer l\'évaluation</span></button>' : "") +
           '<h2 class="section">Thèmes</h2>' +
           '<div class="liste-themes">' + themes + '</div>'
         : '<div class="carte vide"><p><strong>Les thèmes de ta classe sont en préparation.</strong></p>' +
@@ -476,7 +504,7 @@ function ecranAccueil() {
 
 /* ---------- Écran : thème ---------- */
 
-// Interrupteur (série mélangée)
+// Interrupteur (séries aléatoires)
 function interrupteur(action, id, actif, grise, libelle) {
   return '<button class="bascule' + (actif ? " on" : "") + (grise ? " grise" : "") + '" role="switch" aria-checked="' + actif + '"' +
     ' aria-label="' + echapper(libelle) + '" data-action="' + action + '" data-id="' + id + '"' + (grise ? " disabled" : "") + '><span></span></button>';
@@ -488,28 +516,29 @@ function badgeStat(st) {
 
 function ecranTheme() {
   const th = trouverTheme(etat.themeId);
-  const melange = th.serieBac, thOff = melange && themeExclu(th);
+  const aleatoire = th.serieBac;
   let autos = "";
   for (const a of autosActifs(th)) {
-    autos += '<div class="auto' + (melange && (thOff || autoExclu(a)) ? " exclu" : "") + '">' +
-      '<div class="auto-tete"><div class="auto-titre">' + echapper(a.titre) + '</div>' + badgeStat(statsAuto(a)) +
-        (melange ? interrupteur("basculer-auto", a.id, !autoExclu(a), thOff, "Inclure « " + a.titre + " » dans la série mélangée") : "") + '</div>' +
+    autos += '<div class="auto' + (aleatoire && autoExclu(a) ? " exclu" : "") + '">' +
+      '<div class="auto-tete"><div class="auto-titre">' + echapper(a.titre) + '</div>' + badgeStat(statsAuto(a)) + '</div>' +
       '<div class="auto-actions">' +
         '<button class="petit" data-action="serie-auto" data-auto="' + a.id + '">S\'entraîner</button>' +
         '<button class="petit secondaire" data-action="fiche" data-auto="' + a.id + '">Fiche</button>' +
-      '</div></div>';
+      '</div>' +
+      (aleatoire ? '<div class="inclure"><span>Inclure dans les séries aléatoires si le thème est inclus</span>' +
+        interrupteur("basculer-auto", a.id, !autoExclu(a), false, "Inclure « " + a.titre + " » dans les séries aléatoires") + '</div>' : "") +
+      '</div>';
+  }
+  for (const a of th.automatismes) {
+    if (a.bientot && a.actif !== false) autos += '<div class="auto bientot-auto"><div class="auto-tete"><div class="auto-titre">' + echapper(a.titre) + '</div>' +
+      '<span class="bientot">Bientôt</span></div></div>';
   }
   return '<div class="ecran">' +
     '<header class="bandeau"><button class="retour" data-action="retour" aria-label="Retour">‹</button>' +
       '<h1>' + echapper(th.titre) + '</h1></header>' +
     '<main>' +
-      '<button class="bouton gros" data-action="serie-theme">Série du thème' +
-        '<small>' + NB_QUESTIONS_THEME + ' questions au hasard</small></button>' +
-      (melange ? '<div class="carte reglage-melange"><div><strong>Dans la ' + echapper(classeActuelle().serieMelangee.toLowerCase()) + '</strong>' +
-        '<span class="aide">' + (thOff ? "Ce thème n'y apparaît pas." : "Les interrupteurs choisissent ce qui peut y tomber.") + '</span></div>' +
-        interrupteur("basculer-theme", th.id, !thOff, false, "Inclure ce thème dans la série mélangée") + '</div>' : "") +
-      '<h2 class="section">Automatismes</h2>' +
-      '<p class="aide">S\'entraîner = ' + NB_QUESTIONS_AUTO + ' questions sur un seul automatisme' + (melange ? ", même s'il est désactivé." : ".") + '</p>' +
+      '<button class="bouton gros" data-action="serie-theme">Série sur ce thème' +
+        '<small>' + NB_QUESTIONS_THEME + ' questions</small></button>' +
       '<div class="liste-autos">' + autos + '</div>' +
     '</main>' +
     barreNav("accueil") +
@@ -532,6 +561,34 @@ function genererQuestion(theme, auto, vus) {
   return preparerQuestion(q, theme, auto);
 }
 
+// Tire n éléments selon leurs poids (fréquence d'apparition), le plus régulièrement possible :
+// chacun reçoit d'abord sa part entière (n × poids ÷ total), le reste est tiré au hasard selon
+// les parts restantes, sans tirer deux fois le même. Avec des poids égaux et n plus petit que
+// la liste, on obtient n éléments différents.
+function tirerSelonPoids(liste, poids, n) {
+  const w = liste.map(poids), tot = w.reduce(function (x, y) { return x + y; }, 0);
+  if (!liste.length || tot <= 0) return [];
+  const parts = w.map(function (x) { return n * x / tot; });
+  let res = [];
+  const restes = [];
+  liste.forEach(function (el, i) {
+    const k = Math.floor(parts[i] + 1e-9);
+    for (let j = 0; j < k; j++) res.push(el);
+    restes.push({ el: el, r: parts[i] - k });
+  });
+  while (res.length < n) {
+    const tr = restes.reduce(function (x, o) { return x + o.r; }, 0);
+    let u = Math.random() * tr, i = 0;
+    while (i < restes.length - 1 && u >= restes[i].r) { u -= restes[i].r; i++; }
+    res.push(restes[i].el);
+    restes.splice(i, 1);
+    if (!restes.length) break;
+  }
+  return M.melanger(res);
+}
+// Fréquence d'apparition d'un automatisme dans son thème (1 par défaut, réglée dans classes.js)
+function frequence(a) { return a.frequence === undefined ? 1 : a.frequence; }
+
 function creerSerie(type, themeId, autoId) {
   const vus = {};
   let liste = [];   // paires [thème, automatisme]
@@ -541,14 +598,11 @@ function creerSerie(type, themeId, autoId) {
     for (let i = 0; i < NB_QUESTIONS_AUTO; i++) liste.push([r.theme, r.auto]);
   } else if (type === "theme") {
     const th = trouverTheme(themeId);
-    let autos = [];
-    while (autos.length < NB_QUESTIONS_THEME) autos = autos.concat(M.melanger(autosActifs(th)));
-    liste = autos.slice(0, NB_QUESTIONS_THEME).map(function (a) { return [th, a]; });
+    liste = tirerSelonPoids(autosActifs(th), frequence, NB_QUESTIONS_THEME).map(function (a) { return [th, a]; });
+  } else if (type === "revision") {
+    liste = tirerSelonPoids(poolRevision(), function (p) { return frequence(p[1]); }, NB_QUESTIONS_THEME);
   } else {
-    const pool = poolMelange();
-    let tirage = [];
-    while (tirage.length < NB_QUESTIONS_BAC) tirage = tirage.concat(M.melanger(pool));
-    liste = M.melanger(tirage.slice(0, NB_QUESTIONS_BAC));
+    liste = tirerSelonPoids(poolMelange(), function (p) { return frequence(p[1]); }, NB_QUESTIONS_BAC);
   }
 
   return {
@@ -571,6 +625,7 @@ function lancerSerie(type, themeId, autoId, remplacer) {
 
 function titreSerie(s) {
   if (s.type === "bac") return classeActuelle().serieMelangee;
+  if (s.type === "revision") return titreRevision();
   if (s.type === "auto") return trouverAuto(s.autoId).auto.titre;
   return trouverTheme(s.themeId).titre;
 }
@@ -608,8 +663,28 @@ function ecranSerie() {
     '</div>';
 
   const etatSaisie = q.corrigee ? (q.ok ? " juste" : " faux") : "";
-  const saisie = '<div id="saisie" class="saisie' + etatSaisie + (q.saisie ? "" : " vide") + '">' +
-    '<span id="saisie-texte">' + joli(q.saisie) + '</span><span class="curseur"></span></div>' +
+  const champSaisie = function (i, titre, classe) {
+    const juste = q.corrigee ? (q.resultats && q.resultats[i] ? " juste" : " faux") : "";
+    return '<button type="button" class="' + classe + (i === q.actif && !q.corrigee ? " actif" : "") + '" data-action="champ" data-i="' + i + '">' +
+      (titre ? '<span class="champ-titre">' + echapper(titre) + '</span>' : "") +
+      '<span id="saisie-' + i + '" class="saisie' + juste + (q.saisies[i] ? "" : " vide") + '">' +
+      '<span class="saisie-texte">' + afficherSaisie(q, q.saisies[i]) + '</span><span class="curseur"></span></span></button>';
+  };
+  const saisie = q.type === "code"
+    ? '<pre class="code">' + q.code.replace(/§(\d)§/g, function (m0, i) { return champSaisie(Number(i), "", "trou"); }) + '</pre>' +
+      '<p id="message-saisie" class="message-saisie">' + echapper(etat.message) + '</p>'
+    : q.type === "nature"
+    ? '<p id="message-saisie" class="message-saisie">' + echapper(etat.message) + '</p>'
+    : (q.type === "deux"
+    ? '<div class="saisies-deux">' + q.parties.map(function (pa, i) {
+        const juste = q.corrigee ? (q.resultats && q.resultats[i] ? " juste" : " faux") : "";
+        return '<button type="button" class="champ' + (i === q.actif && !q.corrigee ? " actif" : "") + '" data-action="champ" data-i="' + i + '">' +
+          '<span class="champ-titre">' + echapper(pa.titre) + '</span>' +
+          '<span id="saisie-' + i + '" class="saisie' + juste + (q.saisies[i] ? "" : " vide") + '">' +
+          '<span class="saisie-texte">' + joli(q.saisies[i]) + '</span><span class="curseur"></span></span></button>';
+      }).join("") + '</div>'
+    : '<div id="saisie" class="saisie' + etatSaisie + (q.saisie ? "" : " vide") + '">' +
+      '<span id="saisie-texte">' + joli(q.saisie) + '</span><span class="curseur"></span></div>') +
     '<p id="message-saisie" class="message-saisie">' + echapper(etat.message) + '</p>';
 
   let bas;
@@ -643,6 +718,34 @@ function clavier(q) {
       return '<button class="choix' + (q.saisie === c ? " choisi" : "") + '" data-choix="' + echapper(c) + '">' + echapper(c) + '</button>';
     }).join("") + '</div><div class="clavier"><button class="k-valider seul" data-action="valider">Valider</button></div>';
   }
+  // Nature d'une suite : trois boutons, puis la raison si la suite est arithmétique ou géométrique
+  let avant = "";
+  if (q.type === "nature") {
+    avant = '<div class="choix-reponse">' + q.choix.map(function (c) {
+      return '<button class="choix' + (q.nat === c ? " choisi" : "") + '" data-choix="' + echapper(c) + '">' + echapper(c) + '</button>';
+    }).join("") + '</div>';
+    if (q.nat && q.nat !== q.choix[2]) {
+      const juste = q.corrigee ? (q.resultats && q.resultats[0] ? " juste" : " faux") : "";
+      avant += '<div class="raison-ligne"><span class="champ-titre">Raison&nbsp;:</span>' +
+        '<span id="saisie-0" class="saisie' + juste + (q.saisies[0] ? "" : " vide") + '"><span class="saisie-texte">' + joli(q.saisies[0]) + '</span><span class="curseur"></span></span></div>';
+    } else {
+      return avant + '<div class="clavier"><button class="k-valider seul" data-action="valider">Valider</button></div>';
+    }
+  }
+  if (q.type === "code") {
+    // clavier du programme : chiffres, variables, opérations, comparaisons
+    const lettres = q.lettres || [];
+    let h = '<div class="clavier-extra">' + lettres.concat(["<", "<=", ">", ">="]).map(function (k) {
+      return '<button class="op k-code" data-key="' + echapper(k) + '">' + echapper(k) + '</button>';
+    }).join("") + '</div><div class="clavier">';
+    [["7"], ["8"], ["9"], ["/", "/", "op"], ["(", "(", "op"], [")", ")", "op"],
+     ["4"], ["5"], ["6"], ["*", "*", "op"], ["+", "+", "op"], ["-", "-", "op"],
+     ["1"], ["2"], ["3"], ["0"], [".", ".", ""]].forEach(function (t) {
+      h += '<button class="' + (t[2] || "") + '" data-key="' + echapper(t[0]) + '">' + (t[1] || t[0]) + '</button>';
+    });
+    h += '<button class="k-del" data-key="del" aria-label="Effacer">⌫</button><button class="k-valider" data-action="valider">Valider</button></div>';
+    return h;
+  }
   const touches = [
     ["7"], ["8"], ["9"], ["/", "÷", "op"], ["(", "(", "op"], [")", ")", "op"],
     ["4"], ["5"], ["6"], ["*", "×", "op"], ["x", LIBELLE_TOUCHE.x, "op k-x"], ["²", "²", "op k-carre"],
@@ -651,12 +754,14 @@ function clavier(q) {
   ];
   // Touches propres à la question : « ; » pour plusieurs solutions, autres lettres
   // (égalité complète : la lettre de gauche, les autres lettres, puis « = »)
-  const extras = q.type === "solutions" ? [";"].concat(q.touches || [])
+  const extras = q.type === "nature" ? []
+    : q.type === "solutions" || q.type === "deux" ? [";"].concat(q.touches || [])
     : q.type === "couple" ? [";"]
     : q.type === "intervalle" ? ["[", "]", ";", "∞", "∪"]
+    : q.type === "inegalite" ? ["<", "≤", ">", "≥", " ou "]
     : q.egalite ? [q.egalite].concat((q.lettres || []).filter(function (l) { return l !== "x" && l !== q.egalite; }), ["="], q.touches || [])
     : (q.lettres || []).filter(function (l) { return l !== "x"; }).concat(q.touches || []);
-  let html = "";
+  let html = avant;
   if (extras.length) {
     html += '<div class="clavier-extra">' + extras.map(function (k) {
       return '<button class="op" data-key="' + echapper(k) + '">' + (LIBELLE_TOUCHE[k] || echapper(k)) + '</button>';
@@ -673,6 +778,16 @@ function clavier(q) {
 
 function majSaisie() {
   const s = etat.serie, q = s.questions[s.index];
+  if (q.saisies) {
+    q.saisies.forEach(function (_, i) {
+      const el = $("saisie-" + i);
+      if (!el) return;
+      el.querySelector(".saisie-texte").innerHTML = afficherSaisie(q, q.saisies[i]);
+      el.classList.toggle("vide", !q.saisies[i]);
+    });
+    $("message-saisie").textContent = etat.message;
+    return;
+  }
   const el = $("saisie");
   if (!el) return;
   $("saisie-texte").innerHTML = joli(q.saisie);
@@ -685,13 +800,40 @@ function taper(touche) {
   if (!s || etat.ecran !== "serie") return;
   const q = s.questions[s.index];
   if (q.corrigee) return;
-  if (touche === "del") q.saisie = q.saisie.slice(0, -1);
+  if (q.saisies) {
+    const i = q.actif;
+    if (q.type === "nature" && (!q.nat || q.nat === q.choix[2])) return;
+    if (touche === "del") q.saisies[i] = q.saisies[i].slice(0, -1);
+    else if (q.saisies[i].length < 30) q.saisies[i] += touche;
+    q.saisie = q.type === "nature" ? q.nat + "|" + q.saisies[0] : q.saisies.join("|");
+  } else if (touche === "del") q.saisie = q.saisie.slice(0, / ou $/.test(q.saisie) ? -4 : -1);
   else if (q.saisie.length < 30) q.saisie += touche;
   etat.message = "";
   majSaisie();
 }
 
 function detecterErreur(q, r) {
+  if (q.type === "nature") {
+    for (const e of q.erreurs) if (e[0] === r.nature) return e[1];
+    if (r.natureOk && !r.raisonOk) return q.aideRaison || "La nature est bonne, mais pas la raison.";
+    return null;
+  }
+  if (q.type === "code") {
+    const i = r.parties.findIndex(function (x) { return !x.ok; });
+    if (i < 0) return null;
+    const pa = q.parties[i], x = r.parties[i], debut = q.parties.length > 1 ? "Case " + (i + 1) + " : " : "";
+    if (pa.genre === "condition" && x.bonsTermes) return debut + "les termes sont bons, mais pas le symbole. " + (pa.aide || "");
+    return pa.aide ? debut + pa.aide : null;
+  }
+  if (q.type === "deux") {
+    for (const e of q.erreurs) {
+      if (Array.isArray(e[0]) && e[0].every(function (l, i) { return l === null || M.memeListe(r.parties[i].valeurs, l); })) return e[1];
+    }
+    if (!r.parties[0].ok) return q.parties[0].aide || null;
+    const interdite = r.parties[1].valeurs.find(function (x) { return q.parties[0].reponse.some(function (y) { return M.proche(x, y); }); });
+    if (interdite !== undefined) return M.nombre(interdite) + " est une valeur interdite : elle ne peut pas être solution.";
+    return null;
+  }
   if (q.type === "choix") {
     for (const e of q.erreurs) if (e[0] === r.valeur) return e[1];
     return null;
@@ -708,8 +850,11 @@ function detecterErreur(q, r) {
     if (M.proche(r.valeurs[0], q.reponse[1]) && M.proche(r.valeurs[1], q.reponse[0])) return "Tu as inversé l'abscisse et l'ordonnée : on écrit (x ; y).";
     return null;
   }
-  if (q.type === "intervalle") {
+  if (q.type === "intervalle" || q.type === "inegalite") {
     for (const e of q.erreurs) if (M.memeIntervalles(r.intervalles, e[0], true)) return e[1];
+    if (q.type === "inegalite" && M.memeIntervalles(r.intervalles, q.reponse, true)) {
+      return "Les nombres sont bons, mais vérifie les symboles : ≤ ou ≥ quand la borne est comprise, &lt; ou &gt; sinon.";
+    }
     if (M.memeIntervalles(r.intervalles, q.reponse, true)) {
       return "Les bornes sont bonnes, mais vérifie les crochets (ouverts ou fermés).";
     }
@@ -744,10 +889,12 @@ function valider() {
   etat.message = "";
   q.reponseEleve = q.saisie;
   q.ok = r.ok;
+  if (q.type === "deux" || q.type === "code") q.resultats = r.parties.map(function (x) { return x.ok; });
+  if (q.type === "nature") q.resultats = [r.raisonOk];
   q.messageErreur = r.ok ? null : detecterErreur(q, r);
 
   if (s.type === "bac") {
-    // Pas de correction pendant la série bac : question suivante sans réponse
+    // Pas de correction pendant la série aléatoire : question suivante sans réponse
     const n = s.questions.length;
     for (let k = 1; k <= n; k++) {
       const j = (s.index + k) % n;
@@ -828,7 +975,7 @@ function quitterSerie() {
 }
 
 
-/* ---------- Chronomètre de la série bac (temps écoulé, sans limite) ---------- */
+/* ---------- Chronomètre de la série aléatoire (temps écoulé, sans limite) ---------- */
 
 function majChrono() {
   const s = etat.serie;
@@ -864,7 +1011,7 @@ function ecranRecap() {
     if (ouvert) {
       liste += '<div class="recap-detail">' +
         '<div class="enonce">' + q.enonce + '</div>' + illustration(q) +
-        '<p>Ta réponse&nbsp;: <strong>' + (q.reponseEleve !== null ? joli(q.reponseEleve) : "<em>aucune</em>") + '</strong></p>' +
+        '<p>Ta réponse&nbsp;: <strong>' + (q.reponseEleve !== null ? joliReponse(q, q.reponseEleve) : "<em>aucune</em>") + '</strong></p>' +
         (q.ok ? "" : '<p>Réponse attendue&nbsp;: <strong>' + q.reponseAffichee + '</strong></p>') +
         (q.messageErreur ? '<p class="piege">💡 ' + q.messageErreur + '</p>' : "") +
         blocCorrection(q) + boutonSignaler(i) +
@@ -1009,14 +1156,17 @@ async function verifierMiseAJour() {
   if (maintenant - dernierControle < 60 * 1000) return;
   dernierControle = maintenant;
   try {
-    const reponse = await fetch("version.json?t=" + maintenant, { cache: "no-store" });
+    // Le numéro de la version en ligne est lu dans config.js
+    // (version.json ne sert plus qu'aux anciennes versions, jusqu'à la 0.11)
+    const reponse = await fetch("config.js?t=" + maintenant, { cache: "no-store" });
     if (!reponse.ok) return;
-    const info = await reponse.json();
-    if (!info || !info.version) return;
-    if (info.version === VERSION_APP || lireSession("maj-tentee") === info.version) {
+    const m = /VERSION\s*:\s*"([^"]+)"/.exec(await reponse.text());
+    if (!m) return;
+    const enLigne = m[1];
+    if (enLigne === VERSION_APP || lireSession("maj-tentee") === enLigne) {
       versionEnLigne = null;
     } else {
-      versionEnLigne = info.version;
+      versionEnLigne = enLigne;
     }
     majBandeauMaj();
   } catch (e) { /* pas de réseau */ }
@@ -1054,7 +1204,11 @@ document.addEventListener("click", function (e) {
   const choix = e.target.closest("[data-choix]");
   if (choix && etat.serie && etat.ecran === "serie") {
     const q = etat.serie.questions[etat.serie.index];
-    if (!q.corrigee) { q.saisie = choix.dataset.choix; etat.message = ""; afficher(); }
+    if (!q.corrigee) {
+      if (q.type === "nature") { q.nat = choix.dataset.choix; q.actif = 0; q.saisie = q.nat + "|" + q.saisies[0]; }
+      else q.saisie = choix.dataset.choix;
+      etat.message = ""; afficher();
+    }
     return;
   }
 
@@ -1074,6 +1228,7 @@ document.addEventListener("click", function (e) {
     case "serie-theme": lancerSerie("theme", etat.themeId); break;
     case "serie-auto": lancerSerie("auto", etat.themeId, el.dataset.auto); break;
     case "serie-bac": lancerSerie("bac"); break;
+    case "serie-revision": lancerSerie("revision"); break;
     case "fiche": ouvrirFiche(el.dataset.auto); break;
     case "fermer-fiche": retour(); break;
     case "valider": valider(); break;
@@ -1125,6 +1280,11 @@ document.addEventListener("click", function (e) {
     case "basculer-auto": basculer(prog().exclus.autos, el.dataset.id); afficher(); break;
     case "deplier-stat": etat.statsOuverts[el.dataset.theme] = !etat.statsOuverts[el.dataset.theme]; afficher(); break;
     case "signaler": ouvrirSignalement(Number(el.dataset.i)); break;
+    case "champ": {
+      const q = etat.serie && etat.serie.questions[etat.serie.index];
+      if (q && q.saisies && !q.corrigee) { q.actif = Number(el.dataset.i); etat.message = ""; afficher(); }
+      break;
+    }
     case "fermer-signalement": fermerSignalement(); break;
     case "envoyer-signalement": envoyerSignalement(); break;
     case "fermer-nouveautes": fermerNouveautes(); break;
@@ -1262,7 +1422,7 @@ async function envoyerSignalement() {
     (r ? r.auto.titre : "") + " [" + q.autoId + "]",
     (q.varianteNom || "") + " [" + (q.variante || "base") + "]",
     sansBalises(q.enonce),
-    q.reponseEleve !== null && q.reponseEleve !== undefined ? q.reponseEleve : "(aucune)",
+    q.reponseEleve !== null && q.reponseEleve !== undefined ? sansBalises(joliReponse(q, q.reponseEleve)) : "(aucune)",
     sansBalises(q.reponseAffichee),
     $("commentaire-signalement").value.trim() || "(pas de commentaire)"
   ];
@@ -1287,22 +1447,45 @@ async function envoyerSignalement() {
    Message de nouveautés après une mise à jour (voir config.js)
    ============================================================ */
 
+// Compare deux numéros de version (« 0.11 », « 0.12.3 ») : négatif, 0 ou positif
+function comparerVersions(a, b) {
+  const x = String(a).split("."), y = String(b).split(".");
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (Number(x[i]) || 0) - (Number(y[i]) || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// Messages à montrer : ceux de toutes les versions publiées depuis la dernière
+// que l'élève a vue (une seule fois chacun), la plus récente en premier.
+// Profil sans trace de message vu (créé avant la v0.11) : seulement la version en cours.
 function nouveauteAAfficher() {
   if (!donnees || typeof CONFIG === "undefined" || !Array.isArray(CONFIG.NOUVEAUTES)) return null;
-  if (donnees.nouveautesVues === VERSION_APP) return null;
-  const n = CONFIG.NOUVEAUTES.find(function (x) { return x.version === VERSION_APP; });
-  if (!n || !n.texte) return null;
-  if (Array.isArray(n.classes) && n.classes.indexOf(donnees.profil.classe) < 0) return null;
-  return n;
+  const vue = donnees.nouveautesVues;
+  if (vue === VERSION_APP) return null;
+  const messages = CONFIG.NOUVEAUTES.filter(function (n) {
+    if (!n || !n.version) return false;
+    if (comparerVersions(n.version, VERSION_APP) > 0) return false;
+    return vue ? comparerVersions(n.version, vue) > 0 : n.version === VERSION_APP;
+  }).sort(function (x, y) { return comparerVersions(y.version, x.version); }).map(function (n) {
+    // message général (pour tous), puis message propre à la classe de l'élève
+    return { version: n.version, textes: [n.general || n.texte, n[donnees.profil.classe]].filter(function (t) { return t && String(t).trim(); }) };
+  }).filter(function (m) { return m.textes.length; });
+  return messages.length ? messages : null;
 }
 
 function afficherNouveautes() {
-  const n = nouveauteAAfficher();
-  if (!n) return;
+  const messages = nouveauteAAfficher();
+  if (!messages) return;
+  const plusieurs = messages.length > 1;
   const el = $("signalement");
   el.innerHTML = '<div class="fiche-fond" data-action="fermer-nouveautes"></div>' +
     '<div class="fiche-panneau nouveautes"><h2>🆕 Nouveautés</h2>' +
-    '<div class="nouveautes-texte">' + echapper(n.texte).replace(/\n/g, "<br>") + '</div>' +
+    messages.map(function (m) {
+      return (plusieurs ? '<h3 class="nouveautes-version">Version ' + echapper(m.version) + '</h3>' : "") +
+        m.textes.map(function (t) { return '<div class="nouveautes-texte">' + echapper(t).replace(/\n/g, "<br>") + '</div>'; }).join("");
+    }).join("") +
     '<button class="bouton" data-action="fermer-nouveautes">C\'est noté&nbsp;!</button></div>';
   el.hidden = false;
   document.body.classList.add("fige");

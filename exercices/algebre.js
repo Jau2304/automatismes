@@ -7,8 +7,9 @@
    ============================================================ */
 
 const AUTOS_ALGEBRE = (function () {
-  const { entier, choix, nombre, arrondi } = M;
-  const { tirerVariante, fabriquer, F, fracTexte, fracHTML, rel, affine, nz, INF, ensembleSigne, complement, SYMB, poly, fonctionPoly } = OUTILS;
+  const { entier, choix, nombre, arrondi, pgcd } = M;
+  const { tirerVariante, fabriquer, F, fracTexte, fracHTML, rel, affine, nz, INF, ensembleSigne, complement, SYMB, poly, fonctionPoly,
+          etapes, phraseEtape, premierDegre, PHRASES_ETAPES, SYMB_HTML, SYMB_INVERSE, coefX, terme, finirPremierDegre } = OUTILS;
 
   const plusB = function (b) { return b >= 0 ? " + " + b : " − " + (-b); };
   const OPP = { ">": "<", ">=": "<=", "<": ">", "<=": ">=" };
@@ -18,59 +19,86 @@ const AUTOS_ALGEBRE = (function () {
     /* ---------- 1. Inéquations du premier degré ---------- */
     {
       id: "lit-inequations",
-      titre: "Résoudre une inéquation du premier degré",
+      titre: "Inéquation du premier degré",
       fiche: `
-        <p>On résout comme une équation, avec <strong>une seule règle en plus</strong> :</p>
-        <div class="formule">multiplier ou diviser par un nombre <strong>négatif</strong> change le sens de l'inégalité</div>
-        <p class="exemple"><strong>Exemples</strong><br>
-          3x + 2 &lt; 11 → 3x &lt; 9 → x &lt; 3 : S = ]−∞ ; 3[<br>
-          −2x + 1 ≥ 7 → −2x ≥ 6 → x ≤ −3 (on divise par −2 : le sens change) : S = ]−∞ ; −3]</p>
-        <p class="calcul"><strong>Crochets</strong><br>
-          &lt; ou &gt; : crochet ouvert en la valeur · ≤ ou ≥ : crochet fermé · toujours ouvert du côté de ∞.</p>
-        <p class="piege"><strong>Piège</strong> : ajouter ou soustraire un nombre négatif ne change pas le sens ; c'est seulement la multiplication ou la division par un négatif.</p>`,
+        <p>On peut effectuer la même opération aux deux membres d'une inéquation :</p>
+        <ul>
+          <li>ajouter ou soustraire une quantité : le sens de l'inégalité ne change pas ;</li>
+          <li>multiplier ou diviser par un nombre <strong>strictement positif</strong> : le sens ne change pas ;</li>
+          <li>multiplier ou diviser par un nombre <strong>strictement négatif</strong> : le sens de l'inégalité <strong>change</strong>.</li>
+        </ul>
+        <p><strong>Stratégie</strong> : comme pour une équation, on isole l'inconnue x dans le membre de gauche, puis on écrit l'ensemble des solutions sous forme d'intervalle.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre 3x + 2 &lt; 11.` +
+          etapes([["3x + 2", "11", "<"], phraseEtape("soustraire", "2"), ["3x", "9", "<"], phraseEtape("diviser", "3"), ["x", "3", "<"]]) +
+          `L'ensemble des solutions est ]−∞ ; 3[.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre −2x + 1 ≥ 7.` +
+          etapes([["−2x + 1", "7", ">="], phraseEtape("soustraire", "1"), ["−2x", "6", ">="], phraseEtape("diviser-negatif", "−2"), ["x", "−3", "<="]]) +
+          `L'ensemble des solutions est ]−∞ ; −3].</div>
+        <p class="calcul"><strong>Du symbole à l'intervalle</strong><br>
+          x &lt; a : ]−∞ ; a[ · x ≤ a : ]−∞ ; a]<br>
+          x &gt; a : ]a ; +∞[ · x ≥ a : [a ; +∞[<br>
+          Crochet tourné vers l'extérieur (ouvert) quand a n'est pas solution, et toujours du côté de ∞.</p>
+        <p class="calcul"><strong>Vérifier le sens</strong><br>
+          On teste une valeur de l'intervalle trouvé dans l'inéquation de départ.<br>
+          Exemple 2 : x = −4 donne −2 × (−4) + 1 = 9, et 9 ≥ 7 ✔</p>`,
       modele: {
         valeurs: {
-          ax: { role: "ax + b … c (variantes 1 et 2)", liste: ["a de 2 à 9 (variante 1) ou de −9 à −2 (variante 2)", "b de −12 à 12, non nul", "solution s de −8 à 8 ; c = a × s + b"] },
-          deux: { role: "ax + b … cx + d (variante 3)", liste: ["a et c de −6 à 9, différents", "b de −10 à 10, solution de −6 à 6"] },
-          op: { role: "symbole", liste: ["<", "≤", ">", "≥"] }
+          op: { role: "symbole", liste: ["<", "≤", ">", "≥ (au hasard)"] },
+          a: { role: "coefficient de x à gauche", liste: ["de −10 à 10, non nul (variante 1 : positif ; variante 2 : négatif ; variante 3 : sauf 1)"] },
+          b: { role: "nombre à gauche", liste: ["de −19 à 19, non nul"] },
+          autres: { role: "autres nombres", liste: ["mêmes règles que pour « Équation du premier degré » (variantes de même nom)"] }
         },
-        calculs: ["le sens change si on divise par un nombre négatif"],
-        trous: { gauche: "membre de gauche", droite: "membre de droite", op: "symbole de l'énoncé", op2: "symbole après division", a: "coefficient de x à la fin", s: "la solution",
-                 cb: "second membre après avoir isolé les x", sol: "l'ensemble des solutions", change: "« (on divise par un nombre négatif : le sens change) » ou rien" },
-        enonces: ["Résoudre l'inéquation {gauche} {op} {droite}."],
+        calculs: ["le sens change quand on divise par un nombre négatif"],
+        sousModeles: [{ trou: "etapes", titre: "Phrases écrites entre deux lignes du calcul", carte: PHRASES_ETAPES }],
+        trous: { gauche: "membre de gauche", droite: "membre de droite", op: "symbole de l'énoncé", aRel: "le nombre devant x à la fin",
+                 etapes: "le calcul ligne par ligne (voir le tableau des phrases)", ens: "l'ensemble des solutions (intervalle)", fin: "la dernière ligne (x < … )",
+                 bTerme: "le nombre seul à gauche, avec son signe", bEtape: "l'opération qui l'élimine", ligneB: "la ligne obtenue après cette opération" },
+        enonces: ["Résoudre : {gauche} {op} {droite}."],
         reponse: "{sol}",
-        corrige: "{gauche} {op} {droite} ⟺ {a}x {op} {cb} ⟺ x {op2} {s} {change}. Donc S = <strong>{sol}</strong>.",
-        erreurs: [{ si: "le sens non changé (ou changé à tort)", message: "Attention au sens de l'inégalité : il ne change que si on divise par un nombre négatif." },
-                  { si: "l'ensemble contraire", message: "C'est l'autre côté : relis le symbole." }],
+        consigne: "Donne l'ensemble des solutions sous forme d'intervalle.",
+        corrige: "{etapes}L'ensemble des solutions est <strong>{ens}</strong>.",
+        erreurs: [{ code: "sens", si: "le sens non changé après une division par un négatif", message: "On divise les deux membres par {aRel}, un nombre négatif : le sens de l'inégalité change." },
+                  { code: "contraire", si: "l'intervalle de l'autre côté", message: "C'est l'autre côté : la dernière ligne est {fin}." },
+                  { code: "signeB", si: "erreur de signe sur b", message: "Pour éliminer {bTerme} du membre de gauche, {bEtape} : on obtient {ligneB}." }],
         variantes: [
-          { nom: "ax + b … c avec a > 0", cle: "positif", niveau: "facile", poids: 2 },
-          { nom: "ax + b … c avec a < 0", cle: "negatif", niveau: "difficile",
-            astuce: "On divise par {a}, un nombre négatif : le sens de l'inégalité change." },
-          { nom: "x des deux côtés", cle: "deux", niveau: "difficile" }
+          { nom: "ax + b … c avec a > 0", cle: "positif", poids: 12 },
+          { nom: "ax + b … c avec a < 0", cle: "negatif", poids: 8 },
+          { nom: "ax … c", cle: "ax", poids: 8 },
+          { nom: "ax + b … c, borne fractionnaire", cle: "fraction", poids: 8 },
+          { nom: "ax + b … cx + d, borne entière", cle: "deux", poids: 20 },
+          { nom: "ax + b … cx + d, borne fractionnaire", cle: "deux-fraction", poids: 12 },
+          { nom: "kx² + ax + b … kx² + cx + d, borne entière", cle: "carre", poids: 8 },
+          { nom: "kx² + ax + b … kx² + cx + d, borne fractionnaire", cle: "carre-fraction", poids: 4 },
+          { nom: "(ax + b)/q … c", cle: "sur-k", poids: 6 },
+          { nom: "(a/q)x + b … c", cle: "coef-fraction", poids: 5 },
+          { nom: "(a/q)x + b/r … c", cle: "coefs-fractions", poids: 4 },
+          { nom: "(ax + b)/q … (cx + d)/r", cle: "deux-quotients", poids: 5 }
         ]
       },
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), v = t.V.cle;
         const op = choix(["<", "<=", ">", ">="]);
-        let a, b, c, d, gauche, droite, s;
-        if (v === "deux") {
-          let c1; do { a = nz(-6, 9); c1 = nz(-6, 9); } while (a === c1);
-          s = entier(-6, 6); b = nz(-10, 10); d = (a - c1) * s + b;
-          gauche = affine(a, b); droite = affine(c1, d); c = d - b; a = a - c1;
-        } else {
-          a = v === "positif" ? entier(2, 9) : -entier(2, 9); b = nz(-12, 12); s = entier(-8, 8);
-          c = a * s; gauche = affine(a, b); droite = nombre(a * s + b);
-        }
-        const op2 = a < 0 ? OPP[op] : op;
-        const versGauche = op2[0] === "<";
-        const sol = [{ a: versGauche ? -INF : s, b: versGauche ? s : INF, fa: !versGauche && op2.length === 2, fb: versGauche && op2.length === 2 }];
-        const solContraire = [{ a: versGauche ? s : -INF, b: versGauche ? INF : s, fa: versGauche && op2.length === 2, fb: !versGauche && op2.length === 2 }];
-        const solSensFaux = [{ a: versGauche ? s : -INF, b: versGauche ? INF : s, fa: versGauche && op2.length === 2, fb: !versGauche && op2.length === 2 }];
-        return fabriquer(t.V, opts, {
-          gauche: gauche, droite: droite, op: SYMB[op], op2: SYMB[op2], a: nombre(a), cb: nombre(c), s: nombre(s), sol: M.texteIntervalles(sol),
-          change: a < 0 ? "(on divise par " + nombre(a) + ", négatif : le sens change)" : ""
-        }, { type: "intervalle", reponse: sol, erreurs: [a < 0 ? solSensFaux : null, a > 0 ? solContraire : null] });
+        const r = premierDegre(v === "positif" || v === "negatif" ? "simple" : v, op, v === "positif" ? 1 : v === "negatif" ? -1 : 0);
+        // intervalle des solutions de x (symbole) v
+        const intervalle = function (symb, num, den) {
+          const b = num / den, gauche = symb[0] === "<", large = symb.length === 2;
+          return [{ a: gauche ? -INF : b, b: gauche ? b : INF, fa: !gauche && large, fb: gauche && large }];
+        };
+        const texte = function (symb, num, den, html) {
+          const b = html ? fracHTML(num, den) : fracTexte(num, den), large = symb.length === 2;
+          return symb[0] === "<" ? "]−∞ ; " + b + (large ? "]" : "[") : (large ? "[" : "]") + b + " ; +∞[";
+        };
+        const sf = r.symbFinal, sol = intervalle(sf, r.num, r.den);
+        const valeurs = {
+          sens: r.divNeg ? intervalle(SYMB_INVERSE[sf], r.num, r.den) : null,
+          contraire: !r.divNeg ? intervalle(SYMB_INVERSE[sf] === "<" ? "<=" : SYMB_INVERSE[sf] === ">" ? ">=" : SYMB_INVERSE[sf].charAt(0), r.num, r.den) : null,
+          signeB: r.B ? intervalle(sf, r.D + r.B, r.ac) : null
+        };
+        return fabriquer(t.V, opts, Object.assign({}, r, {
+          op: SYMB_HTML[op], sol: texte(sf, r.num, r.den, false), ens: texte(sf, r.num, r.den, true),
+          fin: "x " + SYMB_HTML[sf] + " " + fracHTML(r.num, r.den), bTerme: r.bTerme || "", bEtape: r.bEtape || "", ligneB: r.ligneB || ""
+        }), { type: "intervalle", reponse: sol, erreurs: this.modele.erreurs.map(function (e) { return valeurs[e.code]; }) });
       }
     },
 
@@ -95,11 +123,11 @@ const AUTOS_ALGEBRE = (function () {
         reponse: "{r}",
         consigne: "Donne le nombre (sans l'unité).",
         variantes: [
-          { nom: "Remplacer et calculer", cle: "direct", niveau: "facile", poids: 3,
+          { nom: "Remplacer et calculer", cle: "direct", poids: 4,
             enonces: ["{contexte} Calculer {cherche} pour {donnees}."],
             corrige: "{subst} = <strong>{r}</strong> {unite}.",
             erreurs: [{ si: "erreur de priorité", message: "Attention aux priorités : on remplace, puis on calcule dans l'ordre (puissances, multiplications, additions)." }] },
-          { nom: "Isoler puis calculer", cle: "isoler", niveau: "difficile",
+          { nom: "Isoler puis calculer", cle: "isoler",
             enonces: ["{contexte} Calculer {cherche} pour {donnees}."],
             corrige: "On isole la lettre cherchée : {isole}. Donc {subst} = <strong>{r}</strong> {unite}.",
             erreurs: [{ si: "formule appliquée sans isoler", message: "Ici la lettre cherchée n'est pas seule : isole-la d'abord." }] }
@@ -184,9 +212,9 @@ const AUTOS_ALGEBRE = (function () {
         erreurs: [{ si: "l'ensemble contraire", message: "C'est l'inverse : le produit est {ext} à l'extérieur des valeurs qui l'annulent." },
                   { si: "les bonnes valeurs mais de mauvais signes (valeurs opposées)", message: "Attention : {f1} s'annule en {r1} (et non en son opposé)." }],
         variantes: [
-          { nom: "(x − p)(x − q)", cle: "simple", niveau: "facile", poids: 3 },
-          { nom: "x(x − p)", cle: "x", niveau: "facile" },
-          { nom: "Facteur (p − x) ou (ax − b)", cle: "difficile", niveau: "difficile",
+          { nom: "(x − p)(x − q)", cle: "simple", poids: 3 },
+          { nom: "x(x − p)", cle: "x" },
+          { nom: "Facteur (p − x) ou (ax − b)", cle: "difficile",
             astuce: "Un facteur comme (p − x) est positif avant p et négatif après : son coefficient de x est négatif." }
         ]
       },
@@ -243,10 +271,10 @@ const AUTOS_ALGEBRE = (function () {
         corrige: "{expr} = {etape} = <strong>{resHTML}</strong>.",
         erreurs: [{ si: "numérateurs et dénominateurs additionnés séparément", message: "On n'additionne pas les dénominateurs : il faut d'abord le même dénominateur." }],
         variantes: [
-          { nom: "a + b/(x + c)", cle: "plus", niveau: "facile", poids: 2 },
-          { nom: "a − b/(x + c)", cle: "moins", niveau: "facile",
+          { nom: "a + b/(x + c)", cle: "plus", poids: 8 },
+          { nom: "a − b/(x + c)", cle: "moins", poids: 4,
             erreurs: [{ si: "signe faux", message: "Le signe − porte sur tout le numérateur de la fraction." }] },
-          { nom: "Deux fractions", cle: "deux", niveau: "difficile" }
+          { nom: "Deux fractions", cle: "deux", poids: 3 }
         ]
       },
       generer(opts) {
@@ -294,11 +322,11 @@ const AUTOS_ALGEBRE = (function () {
         reponse: "{res}",
         corrige: "On factorise le numérateur : {expr} = {facto} = <strong>{res}</strong>.",
         variantes: [
-          { nom: "Facteur numérique", cle: "numerique", niveau: "facile",
+          { nom: "Facteur numérique", cle: "numerique", poids: 2,
             erreurs: [{ si: "un seul terme divisé", message: "Il faut diviser chaque terme du numérateur." }] },
-          { nom: "Facteur x", cle: "x", niveau: "facile",
+          { nom: "Facteur x", cle: "x", poids: 2,
             erreurs: [{ si: "un seul terme divisé", message: "Il faut diviser chaque terme du numérateur par x." }] },
-          { nom: "Identité remarquable", cle: "ir", niveau: "difficile",
+          { nom: "Identité remarquable", cle: "ir",
             erreurs: [{ si: "mauvais facteur gardé", message: "Factorise le numérateur, puis enlève le facteur qui est aussi au dénominateur." }] }
         ]
       },
@@ -327,121 +355,484 @@ const AUTOS_ALGEBRE = (function () {
       }
     },
 
-    /* ---------- 6. Équation Q(x)² = a ---------- */
+    /* ---------- 6. Équation u(x)² = k ---------- */
     {
       id: "eq-carre",
-      titre: "Résoudre une équation (…)² = a",
+      titre: "Équation u(x)² = k",
       fiche: `
-        <p>L'équation X² = a :</p>
-        <p class="exemple">· si a &gt; 0 : deux solutions, X = √a ou X = −√a ;<br>
-          · si a = 0 : une solution, X = 0 ;<br>
-          · si a &lt; 0 : aucune solution (un carré n'est jamais négatif).</p>
-        <p class="exemple"><strong>Exemples</strong><br>
-          (x + 1)² = 9 ⟺ x + 1 = 3 ou x + 1 = −3 ⟺ x = 2 ou x = −4<br>
-          (2x − 1)² = 25 ⟺ 2x − 1 = 5 ou 2x − 1 = −5 ⟺ x = 3 ou x = −2<br>
-          (x − 4)² = −7 : aucune solution, S = ∅</p>
-        <p class="piege"><strong>Piège</strong> : ne pas oublier la solution « négative » (X = −√a).</p>`,
+        <p>Pour résoudre X² = k :</p>
+        <ul>
+          <li>si k &gt; 0 : deux solutions, X = √k ou X = −√k ;</li>
+          <li>si k = 0 : une seule solution, X = 0 ;</li>
+          <li>si k &lt; 0 : aucune solution, car un carré n'est jamais négatif.</li>
+        </ul>
+        <p><strong>Stratégie</strong> : on isole le carré dans le membre de gauche, on applique la règle, puis on résout les équations obtenues.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre x² = 16.<br>
+          x = 4 ou x = −4<br>
+          L'ensemble des solutions est &#123;−4 ; 4&#125;.<br>
+          De même, x² = 7 donne x = √7 ou x = −√7 : l'ensemble des solutions est &#123;−√7 ; √7&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre (2x − 1)² = 25.<br>
+          2x − 1 = 5 ou 2x − 1 = −5<br>
+          2x = 6 ou 2x = −4<br>
+          x = 3 ou x = −2<br>
+          L'ensemble des solutions est &#123;−2 ; 3&#125;.</div>
+        <div class="exemple"><strong>Exemple 3</strong> : résoudre 3x² + 5 = x² + 23.` +
+          etapes([["3x² + 5", "x² + 23"], phraseEtape("soustraire", "x²"), ["2x² + 5", "23"], phraseEtape("soustraire", "5"), ["2x²", "18"], phraseEtape("diviser", "2"), ["x²", "9"]]) +
+          `x = 3 ou x = −3<br>
+          L'ensemble des solutions est &#123;−3 ; 3&#125;.</div>
+        <p class="calcul"><strong>Carrés à connaître</strong> : 1, 4, 9, 16, 25, 36, 49, 64, 81, 100.<br>
+          Ne pas oublier la solution négative : (−4)² = 16 aussi.</p>`,
       modele: {
         valeurs: {
-          k: { role: "a = k²", liste: ["k de 1 à 9"] },
-          interieur: { role: "l'expression au carré", liste: ["x + p (p de −9 à 9) en variante 1", "ax + b (a = 2 ou 3, b de −9 à 9) en variante 2", "variante 3 : a négatif (aucune solution)"] }
+          k: { role: "second membre", liste: ["carré parfait k = n², n de 1 à 10", "variantes 2 et 6 : k de 2 à 50, pas un carré parfait (solutions avec √, simplifiées)", "variante 8 : k = 0 ; variante 9 : k négatif"] },
+          u: { role: "l'expression au carré", liste: ["x (variantes 1, 2), x + p avec p de −9 à 9 non nul (variantes 5, 6), ax + b avec a de 2 à 5 (au signe près) et b de −9 à 9 (variante 7)"] },
+          ramener: { role: "variantes 3 et 4 : se ramener à x² = k", liste: ["mx² + c = d, m de 2 à 5 (au signe près)", "x² + bx + c = bx + d, ou mx² + c = nx² + d"] }
         },
-        calculs: ["X = k ou X = −k, puis on isole x"],
-        trous: { Q: "l'expression au carré", a: "le second membre", k: "√a", sol: "les solutions", detail: "les deux équations" },
-        enonces: ["Résoudre dans ℝ l'équation {Q}² = {a}."],
+        calculs: ["les solutions sont choisies d'abord, l'équation est construite à partir d'elles"],
+        trous: { gauche: "membre de gauche", droite: "membre de droite", debut: "le calcul pour isoler le carré (variantes 3 et 4)", u: "l'expression au carré", k: "le second membre une fois le carré isolé",
+                 racine: "√k (simplifiée)", resolution: "« u = √k ou u = −√k », puis les lignes jusqu'à « x = … ou x = … »",
+                 sol: "les solutions séparées par « ; » (réponse)", ens: "l'ensemble des solutions" },
+        enonces: ["Résoudre : {gauche} = {droite}."],
         reponse: "{sol}",
-        consigne: "Sépare les solutions par « ; » (touche ∅ s'il n'y en a pas).",
+        consigne: "Donne les solutions séparées par « ; » (touche ∅ s'il n'y en a pas).",
+        corrige: "{debut}{resolution}<br>L'ensemble des solutions est <strong>{ens}</strong>.",
+        erreurs: [{ code: "une", si: "une seule solution (la positive)", message: "Il y a deux solutions : {u} = {racine} ou {u} = −{racine}." },
+                  { code: "moitie", si: "k ÷ 2", message: "x² = x × x, pas 2 × x." }],
         variantes: [
-          { nom: "(x + p)² = k²", cle: "simple", niveau: "facile", poids: 2,
-            corrige: "{detail}. S = {<strong>{sol}</strong>}.",
-            erreurs: [{ si: "une seule solution", message: "Il y a deux solutions : {Q} = {k} ou {Q} = −{k}." }] },
-          { nom: "(ax + b)² = k²", cle: "affine", niveau: "difficile",
-            corrige: "{detail}. S = {<strong>{sol}</strong>}.",
-            erreurs: [{ si: "une seule solution", message: "Il y a deux solutions : {Q} = {k} ou {Q} = −{k}." }] },
-          { nom: "Second membre négatif", cle: "negatif", niveau: "difficile",
-            corrige: "Un carré est toujours positif ou nul : il ne peut pas valoir {a}. S = <strong>∅</strong>.",
-            erreurs: [] }
+          { nom: "x² = k (carré parfait)", cle: "x2", poids: 3 },
+          { nom: "x² = k (k pas un carré parfait)", cle: "x2-racine", poids: 2 },
+          { nom: "mx² + c = d", cle: "ramener-constante", poids: 2 },
+          { nom: "Termes à rassembler (bx ou x² des deux côtés)", cle: "ramener", poids: 2 },
+          { nom: "(x + p)² = k (carré parfait)", cle: "simple", poids: 3 },
+          { nom: "(x + p)² = k (k pas un carré parfait)", cle: "simple-racine", poids: 1 },
+          { nom: "(ax + b)² = k (carré parfait)", cle: "affine", poids: 2 },
+          { nom: "u(x)² = 0", cle: "zero", poids: 1 },
+          { nom: "u(x)² = k avec k < 0", cle: "negatif", poids: 1,
+            corrige: "{debut}Un carré n'est jamais négatif : {u}² ne peut pas valoir {k}.<br>L'ensemble des solutions est <strong>∅</strong>.", erreurs: [] }
         ]
       },
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), v = t.V.cle;
-        const k = entier(1, 9);
+        // √n simplifié : [m, r] avec n = m²·r
+        const racine = function (n) { let m = 1; for (let d = 2; d * d <= n; d++) while (n % (d * d) === 0) { n /= d * d; m *= d; } return [m, n]; };
+        const texteRacine = function (n) { const r = racine(n); return r[1] === 1 ? String(r[0]) : (r[0] === 1 ? "" : r[0]) + "√" + r[1]; };
+        const nonCarre = function () { let n; do { n = entier(2, 50); } while (racine(n)[1] === 1); return n; };
+        const listeTexte = function (l) { return l.join(" ; "); };
+        let gauche, droite, debut = "", u = "x", K, a = 1, b = 0;
+        if (v === "x2" || v === "x2-racine" || v === "ramener-constante" || v === "ramener") {
+          K = v === "x2-racine" ? nonCarre() : Math.pow(entier(1, 10), 2);
+          gauche = "x²"; droite = String(K);
+          if (v === "ramener-constante") {
+            let m; do { m = nz(-5, 5); } while (Math.abs(m) < 2);
+            while (Math.abs(m * K) > 100) K = Math.pow(entier(1, 7), 2);
+            droite = String(K);
+            const c = nz(-19, 19), d = m * K + c;
+            gauche = terme(m, "x²") + (c > 0 ? " + " + c : " − " + (-c)); droite = nombre(d);
+            debut = etapes([[gauche, droite], phraseEtape(c > 0 ? "soustraire" : "ajouter", String(Math.abs(c))), [terme(m, "x²"), nombre(m * K)],
+                            phraseEtape("diviser", nombre(m)), ["x²", String(K)]]);
+          } else if (v === "ramener") {
+            if (Math.random() < 0.5) {
+              // x² + bx + c = bx + d
+              const bb = nz(-9, 9), c = entier(-15, 15), d = K + c;
+              gauche = poly([c, bb, 1]); droite = poly([d, bb, 0]) || "0";
+              const l = [[gauche, droite], phraseEtape(bb > 0 ? "soustraire" : "ajouter", terme(Math.abs(bb), "x")), [poly([c, 0, 1]), nombre(d)]];
+              if (c) l.push(phraseEtape(c > 0 ? "soustraire" : "ajouter", String(Math.abs(c))), ["x²", String(K)]);
+              debut = etapes(l);
+            } else {
+              // mx² + c = nx² + d
+              let m, n; do { m = nz(-6, 6); n = nz(-6, 6); } while (m - n < 1 || m - n > 5);
+              while (Math.abs((m - n) * K) > 100) K = Math.pow(entier(1, 7), 2);
+              const c = nz(-19, 19), d = (m - n) * K + c;
+              gauche = poly([c, 0, m]); droite = poly([d, 0, n]);
+              const l = [[gauche, droite], phraseEtape(n > 0 ? "soustraire" : "ajouter", terme(Math.abs(n), "x²")), [poly([c, 0, m - n]), nombre(d)],
+                         phraseEtape(c > 0 ? "soustraire" : "ajouter", String(Math.abs(c))), [terme(m - n, "x²"), nombre((m - n) * K)]];
+              if (m - n !== 1) l.push(phraseEtape("diviser", nombre(m - n)), ["x²", String(K)]);
+              debut = etapes(l);
+            }
+          }
+        } else {
+          if (v === "affine") { do { a = nz(-5, 5); } while (Math.abs(a) < 2); b = entier(-9, 9); if (pgcd(Math.abs(a), Math.abs(b)) !== 1) b = b + (b > 0 ? 1 : -1) * 0; }
+          else if (v !== "zero" && v !== "negatif") b = nz(-9, 9);
+          else if (Math.random() < 0.6) b = nz(-9, 9);
+          else { do { a = nz(-5, 5); } while (Math.abs(a) < 2); b = nz(-9, 9); }
+          if (a !== 1 && pgcd(Math.abs(a), Math.abs(b)) !== 1) b = b > 0 ? b + 1 : b - 1;
+          u = affine(a, b);
+          K = v === "zero" ? 0 : v === "negatif" ? -entier(1, 30) : v === "simple-racine" ? nonCarre() : Math.pow(entier(1, 10), 2);
+          gauche = "(" + u + ")²"; droite = nombre(K);
+        }
         if (v === "negatif") {
-          const p = nz(-9, 9);
-          return fabriquer(t.V, opts, { Q: "(" + affine(1, p) + ")", a: nombre(-entier(1, 30)), sol: "∅" },
+          if (Math.random() < 0.3) { u = "x"; gauche = "x²"; }
+          return fabriquer(t.V, opts, { gauche: gauche, droite: droite, debut: "", u: u === "x" ? "x" : "(" + u + ")", k: nombre(K), sol: "∅" },
             { type: "solutions", touches: ["∅"], reponse: [], erreurs: [] });
         }
-        const a = v === "simple" ? 1 : choix([2, 3]), b = nz(-9, 9);
-        const Q = "(" + affine(a, b) + ")";
-        const x1 = (k - b) / a, x2 = (-k - b) / a;
-        const sol = [x1, x2].sort(function (u, w) { return u - w; }).map(function (x) { return fracTexte(Math.round(x * a), a); }).join(" ; ");
-        return fabriquer(t.V, opts, { Q: Q, a: String(k * k), k: String(k), sol: sol,
-            detail: Q + " = " + k + " ou " + Q + " = −" + k + ", donc x = " + fracTexte(k - b, a) + " ou x = " + fracTexte(-k - b, a) },
-          { type: "solutions", touches: ["∅"], reponse: [x1, x2], erreurs: [[x1]] });
+        const Uaff = u === "x" ? "x" : u;
+        if (v === "zero") {
+          const s = -b / a;
+          return fabriquer(t.V, opts, { gauche: gauche, droite: droite, debut: "", u: Uaff, racine: "0",
+              resolution: Uaff + " = 0<br>" + (a !== 1 ? coefX(a) + " = " + nombre(-b) + "<br>" : "") + "x = " + fracHTML(-b, a),
+              sol: fracTexte(-b, a), ens: "&#123;" + fracHTML(-b, a) + "&#125;" },
+            { type: "solutions", touches: ["∅"], reponse: [s], erreurs: [] });
+        }
+        const rk = racine(K), carre = rk[1] === 1, R = texteRacine(K), rac = Math.sqrt(K);
+        // solutions : x = (±√K − b)/a
+        let sols, valeurs, milieu = "", solTexte, ensTexte;
+        if (carre) {
+          const n = rk[0], x1 = (n - b) / a, x2 = (-n - b) / a;
+          sols = [x1, x2];
+          if (a !== 1) milieu = coefX(a) + " = " + nombre(n - b) + " ou " + coefX(a) + " = " + nombre(-n - b) + "<br>";
+          valeurs = "x = " + fracHTML(n - b, a) + " ou x = " + fracHTML(-n - b, a);
+          const tri = [[n - b, a], [-n - b, a]].sort(function (p, q) { return p[0] / p[1] - q[0] / q[1]; });
+          solTexte = tri.map(function (p) { return fracTexte(p[0], p[1]); }).join(" ; ");
+          ensTexte = "&#123;" + tri.map(function (p) { return fracHTML(p[0], p[1]); }).join(" ; ") + "&#125;";
+        } else {
+          // a = 1 : x = −b ± √K
+          sols = [-b + rac, -b - rac];
+          const plus = (b ? nombre(-b) + " + " : "") + R, moins = (b ? nombre(-b) + " − " : "−") + R;
+          if (b) milieu = "";
+          valeurs = "x = " + plus + " ou x = " + moins;
+          solTexte = moins + " ; " + plus;
+          ensTexte = "&#123;" + moins + " ; " + plus + "&#125;";
+        }
+        const Rcomplet = carre ? R : (rk[0] === 1 ? R : "√" + K + " = " + R);
+        return fabriquer(t.V, opts, {
+          gauche: gauche, droite: droite, debut: debut, u: Uaff, k: String(K), racine: R,
+          resolution: Uaff + " = " + Rcomplet + " ou " + Uaff + " = −" + R + (u === "x" ? "" : "<br>" + milieu + valeurs), sol: solTexte, ens: ensTexte
+        }, { type: "solutions", touches: carre ? ["∅"] : ["√", "∅"], avecRacine: !carre, reponse: sols,
+             erreurs: [[sols[0]], u === "x" && carre && K % 2 === 0 && K / 2 !== rac ? [K / 2] : null] });
       }
     },
 
     /* ---------- 7. Équation quotient nul ---------- */
     {
       id: "eq-quotient-nul",
-      titre: "Résoudre une équation quotient nul",
+      titre: "Équation quotient nul",
       fiche: `
         <p>Un quotient est nul si et seulement si son <strong>numérateur est nul</strong> et son <strong>dénominateur n'est pas nul</strong> :</p>
         <div class="formule"><span class="frac"><span>A</span><span>B</span></span> = 0 ⟺ A = 0 et B ≠ 0</div>
-        <p class="exemple"><strong>Exemples</strong><br>
-          <span class="frac"><span>x − 3</span><span>x + 5</span></span> = 0 : valeur interdite −5 ; x − 3 = 0 donne x = 3. S = {3}.<br>
-          <span class="frac"><span>x² − 4</span><span>x − 2</span></span> = 0 : valeur interdite 2 ; x² − 4 = 0 donne x = 2 ou x = −2, mais 2 est interdit. S = {−2}.</p>
-        <p class="piege"><strong>Piège</strong> : toujours vérifier que la solution trouvée n'annule pas le dénominateur.</p>`,
+        <p><strong>Stratégie</strong>, pour <span class="frac"><span>u(x)</span><span>v(x)</span></span> = 0 :</p>
+        <ol>
+          <li>on cherche les <strong>valeurs interdites</strong> : celles pour lesquelles v(x) = 0 ;</li>
+          <li>on résout u(x) = 0 ;</li>
+          <li>on retire les solutions qui sont des valeurs interdites.</li>
+        </ol>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre <span class="frac"><span>x − 3</span><span>x + 5</span></span> = 0.<br>
+          Valeur interdite : x + 5 = 0 donne x = −5.<br>
+          Numérateur : x − 3 = 0 donne x = 3, qui n'est pas interdite.<br>
+          L'ensemble des solutions est &#123;3&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre <span class="frac"><span>x² − 4</span><span>x − 2</span></span> = 0.<br>
+          Valeur interdite : x − 2 = 0 donne x = 2.<br>
+          Numérateur : x² = 4 donne x = 2 ou x = −2 ; mais 2 est interdite.<br>
+          L'ensemble des solutions est &#123;−2&#125;.</div>`,
       modele: {
         valeurs: {
-          simple: { role: "variantes 1 et 2", liste: ["(ax + b)/(cx + d), a = 1 (variante 1) ou 2, 3 (variante 2), b et d de −9 à 9, solution différente de la valeur interdite"] },
-          piege: { role: "variante 3", liste: ["(x² − k²)/(x − k) ou (x − p)(x − q)/(x − p) : une des solutions du numérateur est interdite"] }
+          simple: { role: "variantes 1 et 2", liste: ["(x + b)/(x + d), puis (ax + b)/(cx + d) avec a de 2 à 5 et c de 1 à 3 (au signe près), b et d de −9 à 9, la solution n'est pas interdite"] },
+          produits: { role: "variantes 3 et 4", liste: ["dénominateur (x − p)(x − q) : deux valeurs interdites", "numérateur (x − p)(x − q) : deux solutions"] },
+          pieges: { role: "variantes 5 et 6", liste: ["(x² − k²)/(x − k) ou (x − p)(x − q)/(x − p) : une solution du numérateur est interdite", "(a(x − p))/(x − p) : la seule solution est interdite, S = ∅"] }
         },
-        calculs: ["numérateur nul, puis on retire la valeur interdite"],
-        trous: { expr: "le quotient", interdite: "la valeur interdite", sol: "les solutions", detail: "la résolution du numérateur" },
-        enonces: ["Résoudre dans ℝ l'équation {expr} = 0."],
-        reponse: "{sol}",
-        consigne: "Sépare les solutions par « ; » (touche ∅ s'il n'y en a pas).",
-        corrige: "Valeur interdite : {interdite}. {detail}. S = {<strong>{sol}</strong>}.",
+        calculs: ["valeurs interdites (dénominateur nul), puis numérateur nul, puis on retire les valeurs interdites"],
+        trous: { expr: "le quotient", den: "le dénominateur", denRes: "la résolution de « dénominateur = 0 »", num: "le numérateur", numRes: "la résolution de « numérateur = 0 »", exclusion: "la phrase sur les solutions retirées (ou rien)",
+                 ens: "l'ensemble des solutions", rep: "la réponse attendue (deux cases)" },
+        enonces: ["Résoudre : {expr} = 0."],
+        reponse: "{rep}",
+        consigne: "Remplis les deux cases : les valeurs interdites, puis les solutions (séparées par « ; », touche ∅ s'il n'y en a pas).",
+        corrige: "Valeurs interdites : {denRes}<br>Numérateur : {numRes}{exclusion}<br>L'ensemble des solutions est <strong>{ens}</strong>.",
+        erreurs: [{ code: "signeInterdite", si: "valeurs interdites de signe contraire", message: "Attention aux signes : les valeurs interdites sont celles qui annulent le dénominateur {den}." }],
         variantes: [
-          { nom: "(x + b)/(x + d)", cle: "simple", niveau: "facile",
-            erreurs: [{ si: "la valeur interdite", message: "Cette valeur annule le dénominateur : le quotient n'existe pas." }] },
-          { nom: "(ax + b)/(cx + d)", cle: "affine", niveau: "difficile",
-            erreurs: [{ si: "la valeur interdite", message: "Cette valeur annule le dénominateur : le quotient n'existe pas." }] },
-          { nom: "Une solution interdite", cle: "piege", niveau: "difficile",
-            astuce: "Le numérateur a deux solutions, mais l'une annule aussi le dénominateur.",
-            erreurs: [{ si: "les deux solutions du numérateur", message: "{interdite} annule le dénominateur : elle est interdite." }] }
+          { nom: "(x + b)/(x + d)", cle: "simple", poids: 4 },
+          { nom: "(ax + b)/(cx + d)", cle: "affine", poids: 3 },
+          { nom: "Dénominateur produit : deux valeurs interdites", cle: "den-produit", poids: 2 },
+          { nom: "Numérateur produit : deux solutions", cle: "num-produit", poids: 2 },
+          { nom: "Une solution interdite", cle: "piege", poids: 2 },
+          { nom: "Seule solution interdite : S = ∅", cle: "vide", poids: 1 }
         ]
       },
       generer(opts) {
         opts = opts || {};
         const t = tirerVariante(this.modele, opts), v = t.V.cle;
-        if (v === "piege") {
-          if (Math.random() < 0.5) {
-            const k = entier(1, 9), s = choix([1, -1]);   // dénominateur x − s·k
-            return fabriquer(t.V, opts, { expr: F("x² − " + k * k, affine(1, -s * k)), interdite: nombre(s * k),
-                detail: "x² − " + k * k + " = 0 donne x = " + k + " ou x = −" + k + ", mais " + nombre(s * k) + " est interdit", sol: nombre(-s * k) },
-              { type: "solutions", touches: ["∅"], reponse: [-s * k], erreurs: [[k, -k]] });
+        const fx = function (a, b) { return affine(a, b); };
+        const listeT = function (l) { return l.length ? l.map(function (p) { return fracTexte(p[0], p[1]); }).join(" ; ") : "∅"; };
+        const listeH = function (l) { return l.map(function (p) { return fracHTML(p[0], p[1]); }).join(" ; "); };
+        const tri = function (l) { return l.slice().sort(function (p, q) { return p[0] / p[1] - q[0] / q[1]; }); };
+        const val = function (p) { return p[0] / p[1]; };
+        const resoudre = function (a, b) {   // ax + b = 0 → texte
+          return fx(a, b) + " = 0 donne " + (a === 1 ? "" : coefX(a) + " = " + nombre(-b) + ", soit ") + "x = " + fracHTML(-b, a);
+        };
+        let num, den, denRes, numRes, interdites, candidates, exclusion = "";
+        for (;;) {
+          if (v === "simple" || v === "affine") {
+            const a = v === "simple" ? 1 : nz(-5, 5), c = v === "simple" ? 1 : choix([1, 1, 2, 3, -1]);
+            const b = nz(-9, 9), d = nz(-9, 9);
+            if (v === "affine" && (Math.abs(a) < 2 || pgcd(Math.abs(a), Math.abs(b)) !== 1 || pgcd(Math.abs(c), Math.abs(d)) !== 1)) continue;
+            if (-b / a === -d / c) continue;
+            num = fx(a, b); den = fx(c, d); denRes = resoudre(c, d) + "."; numRes = resoudre(a, b) + ", qui n'est pas interdite.";
+            interdites = [[-d, c]]; candidates = [[-b, a]];
+          } else if (v === "den-produit") {
+            const p = nz(-9, 9), q = nz(-9, 9), b = nz(-9, 9);
+            if (p === q || -b === p || -b === q) continue;
+            num = fx(1, b); den = "(" + fx(1, -p) + ")(" + fx(1, -q) + ")";
+            denRes = "un produit est nul si l'un de ses facteurs est nul : " + fx(1, -p) + " = 0 ou " + fx(1, -q) + " = 0, donc x = " + nombre(p) + " ou x = " + nombre(q) + ".";
+            numRes = resoudre(1, b) + ", qui n'est pas interdite."; interdites = [[p, 1], [q, 1]]; candidates = [[-b, 1]];
+          } else if (v === "num-produit") {
+            const p = nz(-9, 9), q = nz(-9, 9), r = nz(-9, 9);
+            if (p === q || r === p || r === q) continue;
+            num = "(" + fx(1, -p) + ")(" + fx(1, -q) + ")"; den = fx(1, -r);
+            denRes = resoudre(1, -r) + "."; numRes = fx(1, -p) + " = 0 ou " + fx(1, -q) + " = 0, donc x = " + nombre(p) + " ou x = " + nombre(q) + " ; aucune n'est interdite.";
+            interdites = [[r, 1]]; candidates = [[p, 1], [q, 1]];
+          } else if (v === "piege") {
+            if (Math.random() < 0.5) {
+              const k = entier(1, 9), sg = choix([1, -1]);
+              num = "x² − " + k * k; den = fx(1, -sg * k);
+              denRes = resoudre(1, -sg * k) + "."; numRes = "x² = " + k * k + " donne x = " + k + " ou x = −" + k;
+              interdites = [[sg * k, 1]]; candidates = [[k, 1], [-k, 1]];
+            } else {
+              const p = nz(-6, 6), q = nz(-6, 6); if (p === q) continue;
+              num = "(" + fx(1, -p) + ")(" + fx(1, -q) + ")"; den = fx(1, -p);
+              denRes = resoudre(1, -p) + "."; numRes = fx(1, -p) + " = 0 ou " + fx(1, -q) + " = 0, donc x = " + nombre(p) + " ou x = " + nombre(q);
+              interdites = [[p, 1]]; candidates = [[p, 1], [q, 1]];
+            }
+          } else {   // vide : a(x − p)/(x − p) développé
+            const a = choix([2, 3, 4, 5, -2, -3]), p = nz(-9, 9);
+            num = fx(a, -a * p); den = fx(1, -p);
+            denRes = resoudre(1, -p) + "."; numRes = resoudre(a, -a * p);
+            interdites = [[p, 1]]; candidates = [[p, 1]];
           }
-          let p, q; do { p = nz(-6, 6); q = nz(-6, 6); } while (p === q);
-          return fabriquer(t.V, opts, { expr: F("(" + affine(1, -p) + ")(" + affine(1, -q) + ")", affine(1, -p)), interdite: nombre(p),
-              detail: "Le numérateur est nul pour x = " + nombre(p) + " ou x = " + nombre(q) + ", mais " + nombre(p) + " est interdit", sol: nombre(q) },
-            { type: "solutions", touches: ["∅"], reponse: [q], erreurs: [[p, q]] });
+          break;
         }
-        const a = v === "simple" ? 1 : choix([2, 3]), c = v === "simple" ? 1 : choix([1, 2]);
-        let b, d; do { b = nz(-9, 9); d = nz(-9, 9); } while (-b / a === -d / c);
-        const sol = -b / a, interdite = -d / c;
-        return fabriquer(t.V, opts, { expr: F(affine(a, b), affine(c, d)), interdite: fracTexte(-d, c),
-            detail: affine(a, b) + " = 0 donne x = " + fracTexte(-b, a) + ", qui n'est pas interdit", sol: fracTexte(-b, a) },
-          { type: "solutions", touches: ["∅"], reponse: [sol], erreurs: [[interdite]] });
+        const solutions = candidates.filter(function (c) { return !interdites.some(function (i) { return Math.abs(val(i) - val(c)) < 1e-9; }); });
+        const exclues = candidates.filter(function (c) { return solutions.indexOf(c) < 0; });
+        if (exclues.length) exclusion = " ; mais " + listeH(exclues) + " est interdite";
+        if (!/\.$/.test(numRes) && !exclusion) numRes += ".";
+        if (exclusion) exclusion += ".";
+        const it = tri(interdites), st = tri(solutions);
+        const ens = st.length ? "&#123;" + listeH(st) + "&#125;" : "∅";
+        return fabriquer(t.V, opts, {
+          expr: F(num, den), den: den, num: num, denRes: denRes, numRes: numRes, exclusion: exclusion, ens: ens,
+          rep: "Valeurs interdites&nbsp;: " + listeT(it) + " · Solutions&nbsp;: " + (st.length ? listeT(st) : "∅")
+        }, { type: "deux", touches: ["∅"], saisieAttendue: listeT(it) + "|" + listeT(st),
+             parties: [{ titre: "Valeurs interdites", reponse: it.map(val), aide: "Les valeurs interdites sont celles qui annulent le dénominateur." },
+                       { titre: "Solutions", reponse: st.map(val) }],
+             erreurs: [[it.map(function (p) { return -val(p); }), null]] });
+      }
+    },
+
+    /* ---------- 7 bis. Équation avec des quotients ---------- */
+    {
+      id: "eq-quotients",
+      titre: "Équation quotient",
+      fiche: `
+        <p>Une équation avec des quotients se résout en quatre étapes :</p>
+        <ol>
+          <li>on cherche les <strong>valeurs interdites</strong> : celles qui annulent un dénominateur ;</li>
+          <li>on <strong>multiplie les deux membres par les dénominateurs</strong> (non nuls) pour faire disparaître les fractions ;</li>
+          <li>on résout l'équation obtenue ;</li>
+          <li>on retire les solutions qui sont des valeurs interdites.</li>
+        </ol>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre <span class="frac"><span>x + 3</span><span>x − 1</span></span> = 2.<br>
+          Valeur interdite : x − 1 = 0 donne x = 1.` +
+          etapes([[F("x + 3", "x − 1"), "2"], phraseEtape("multiplier", "(x − 1)"), ["x + 3", "2(x − 1)"], ["x + 3", "2x − 2"],
+                  phraseEtape("soustraire", "2x"), ["−x + 3", "−2"], phraseEtape("soustraire", "3"), ["−x", "−5"], phraseEtape("diviser", "−1"), ["x", "5"]]) +
+          `5 n'est pas interdite : l'ensemble des solutions est &#123;5&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre <span class="frac"><span>3</span><span>x + 1</span></span> = <span class="frac"><span>2</span><span>x − 4</span></span>.<br>
+          Valeurs interdites : −1 et 4.` +
+          etapes([[F("3", "x + 1"), F("2", "x − 4")], phraseEtape("multiplier", "(x + 1)(x − 4)"), ["3(x − 4)", "2(x + 1)"], ["3x − 12", "2x + 2"],
+                  phraseEtape("soustraire", "2x"), ["x − 12", "2"], phraseEtape("ajouter", "12"), ["x", "14"]]) +
+          `14 n'est pas interdite : l'ensemble des solutions est &#123;14&#125;.</div>
+        <p class="calcul"><strong>Pourquoi multiplier plutôt que réduire au même dénominateur ?</strong><br>
+          C'est plus court : les fractions disparaissent en une seule étape. On peut le faire car, en dehors des valeurs interdites, les dénominateurs ne sont pas nuls.</p>`,
+      modele: {
+        valeurs: {
+          nombres: { role: "coefficients", liste: ["entiers de −9 à 9 environ, dénominateurs x + d avec d de −9 à 9", "solution entière choisie d'abord, différente des valeurs interdites (sauf variante 6)"] },
+          formes: { role: "variantes", liste: ["1 : (ax + b)/(x + d) = k", "2 : (ax + b)/(x + d) − k = 0", "3 : k/(x + d) = c", "4 : p/(x + b) = q/(x + d)", "5 : a/x + b/(kx) = c", "6 : la seule solution trouvée est interdite"] }
+        },
+        calculs: ["valeurs interdites, puis on multiplie par les dénominateurs, on résout et on vérifie"],
+        sousModeles: [{ trou: "etapes", titre: "Phrases écrites entre deux lignes du calcul", carte: PHRASES_ETAPES }],
+        trous: { gauche: "membre de gauche", droite: "membre de droite", interdites: "les valeurs interdites et leur calcul", etapes: "le calcul ligne par ligne", fin: "la phrase sur la solution trouvée", ens: "l'ensemble des solutions", rep: "la réponse attendue (deux cases)" },
+        enonces: ["Résoudre : {gauche} = {droite}."],
+        reponse: "{rep}",
+        consigne: "Remplis les deux cases : les valeurs interdites, puis les solutions (séparées par « ; », touche ∅ s'il n'y en a pas).",
+        corrige: "Valeurs interdites : {interdites}{etapes}{fin}<br>L'ensemble des solutions est <strong>{ens}</strong>.",
+        variantes: [
+          { nom: "(ax + b)/(x + d) = k", cle: "egal-nombre", poids: 4 },
+          { nom: "(ax + b)/(x + d) − k = 0", cle: "moins-nombre", poids: 2 },
+          { nom: "k/(x + d) = c", cle: "nombre-sur", poids: 2 },
+          { nom: "p/(x + b) = q/(x + d)", cle: "egal-quotients", poids: 3 },
+          { nom: "a/x + b/(kx) = c", cle: "somme", poids: 2 },
+          { nom: "Solution interdite : S = ∅", cle: "impossible", poids: 1 }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        const par = function (e) { return "(" + e + ")"; };
+        const fois = function (k, e) { return k === 1 ? e : k === -1 ? "−" + par(e) : nombre(k) + par(e); };
+        let gauche, droite, interdites, interdTexte, lignes, A, B, C, D, fin;
+        for (let essai = 0; ; essai++) {
+          lignes = [];
+          if (v === "egal-nombre" || v === "moins-nombre" || v === "impossible") {
+            const a = nz(-5, 5), d = nz(-9, 9), k = nz(-6, 6);
+            if (a === k) continue;
+            let s, b;
+            if (v === "impossible") { s = -d; b = k * (s + d) - a * s; b = -a * s; } // numérateur nul en x = −d ⇒ k·0 = 0
+            else { s = nz(-9, 9); if (s === -d) continue; b = k * (s + d) - a * s; }
+            if (b === 0 || Math.abs(b) > 19) continue;
+            if (v === "impossible") {
+              // (ax + b)/(x + d) = (c)/(x + d) avec la seule solution interdite
+              const c = a * (-d) + b; if (c !== 0) continue;
+            }
+            interdites = [-d];
+            interdTexte = affine(1, d) + " = 0 donne x = " + nombre(-d) + ".";
+            if (v === "impossible") {
+              const c2 = nz(-9, 9), b2 = c2 - a * -d;   // (ax + b2)/(x + d) = c2/(x + d), solution x = −d
+              if (b2 === 0 || Math.abs(b2) > 19) continue;
+              gauche = F(affine(a, b2), affine(1, d)); droite = F(nombre(c2), affine(1, d));
+              lignes.push([gauche, droite], phraseEtape("multiplier", par(affine(1, d))), [affine(a, b2), nombre(c2)]);
+              A = a; B = b2; C = 0; D = c2;
+            } else {
+              const num = affine(a, b), den = affine(1, d);
+              if (v === "egal-nombre") { gauche = F(num, den); droite = nombre(k); lignes.push([gauche, droite]); }
+              else { gauche = F(num, den) + (k > 0 ? " − " + k : " + " + (-k)); droite = "0";
+                     lignes.push([gauche, droite], phraseEtape(k > 0 ? "ajouter" : "soustraire", String(Math.abs(k))), [F(num, den), nombre(k)]); }
+              lignes.push(phraseEtape("multiplier", par(den)), [num, fois(k, den)], [num, affine(k, k * d)]);
+              A = a; B = b; C = k; D = k * d;
+            }
+          } else if (v === "nombre-sur") {
+            const d = nz(-9, 9), c = nz(-6, 6), s = nz(-9, 9); if (s === -d) continue;
+            const k = c * (s + d); if (k === 0 || Math.abs(k) > 40) continue;
+            interdites = [-d]; interdTexte = affine(1, d) + " = 0 donne x = " + nombre(-d) + ".";
+            gauche = F(nombre(k), affine(1, d)); droite = nombre(c);
+            lignes.push([gauche, droite], phraseEtape("multiplier", par(affine(1, d))), [nombre(k), fois(c, affine(1, d))], [nombre(k), affine(c, c * d)]);
+            // on résout cx + cd = k : on écrit d'abord le terme en x à gauche
+            lignes.push([affine(c, c * d), nombre(k)]);
+            A = c; B = c * d; C = 0; D = k;
+          } else if (v === "egal-quotients") {
+            const b = nz(-9, 9), d = nz(-9, 9), s = nz(-9, 9);
+            if (b === d || s === -b || s === -d) continue;
+            const g = pgcd(Math.abs(s + b), Math.abs(s + d)), m = choix([1, 1, 2, -1]);
+            const p = (s + b) / g * m, q = (s + d) / g * m;
+            if (!p || !q || Math.abs(p) > 20 || Math.abs(q) > 20 || p === q) continue;
+            interdites = [-b, -d].sort(function (x, y) { return x - y; });
+            interdTexte = affine(1, b) + " = 0 donne x = " + nombre(-b) + " et " + affine(1, d) + " = 0 donne x = " + nombre(-d) + ".";
+            gauche = F(nombre(p), affine(1, b)); droite = F(nombre(q), affine(1, d));
+            lignes.push([gauche, droite], phraseEtape("multiplier", par(affine(1, b)) + par(affine(1, d))), [fois(p, affine(1, d)), fois(q, affine(1, b))], [affine(p, p * d), affine(q, q * b)]);
+            A = p; B = p * d; C = q; D = q * b;
+          } else {   // somme : a/x + b/(kx) = c
+            // on multiplie par kx : ka + b = ckx, donc x = (ka + b)/(ck) (pas forcément entier)
+            const k = choix([2, 3]), a = nz(-9, 9), c = nz(-5, 5), b = nz(-9, 9);
+            if (pgcd(Math.abs(b), k) !== 1 || k * a + b === 0) continue;
+            interdites = [0]; interdTexte = "x = 0 (les deux dénominateurs " + "x et " + k + "x s'annulent en 0).";
+            gauche = F(nombre(a), "x") + (b > 0 ? " + " : " − ") + F(Math.abs(b), k + "x"); droite = nombre(c);
+            lignes.push([gauche, droite], phraseEtape("multiplier", k + "x"), [nombre(k * a) + (b > 0 ? " + " + b : " − " + (-b)), terme(c * k, "x")], [nombre(k * a + b), terme(c * k, "x")], [terme(c * k, "x"), nombre(k * a + b)]);
+            A = c * k; B = 0; C = 0; D = k * a + b;
+          }
+          if (A === C) continue;
+          break;
+        }
+        const r = finirPremierDegre(A, B, C, D, "=", lignes);
+        const sol = r.solution, interdite = interdites.some(function (x) { return Math.abs(x - sol) < 1e-9; });
+        fin = (interdite ? fracHTML(r.num, r.den) + " est une valeur interdite : elle n'est pas solution." : fracHTML(r.num, r.den) + " n'est pas une valeur interdite.");
+        const it = interdites.map(nombre).join(" ; ");
+        return fabriquer(t.V, opts, {
+          gauche: gauche, droite: droite, interdites: interdTexte, etapes: r.etapes, fin: fin,
+          ens: interdite ? "∅" : "&#123;" + fracHTML(r.num, r.den) + "&#125;",
+          rep: "Valeurs interdites&nbsp;: " + it + " · Solutions&nbsp;: " + (interdite ? "∅" : fracTexte(r.num, r.den))
+        }, { type: "deux", touches: ["∅"], saisieAttendue: it + "|" + (interdite ? "∅" : fracTexte(r.num, r.den)),
+             parties: [{ titre: "Valeurs interdites", reponse: interdites, aide: "Les valeurs interdites sont celles qui annulent un dénominateur." },
+                       { titre: "Solutions", reponse: interdite ? [] : [sol] }],
+             erreurs: [] });
+      }
+    },
+
+    /* ---------- 7 ter. Équation et identité remarquable ---------- */
+    {
+      id: "eq-identite-remarquable",
+      titre: "Équation et identité remarquable",
+      fiche: `
+        <p>Deux identités remarquables à reconnaître :</p>
+        <div class="formule">A² + 2AB + B² = (A + B)²<br>A² − 2AB + B² = (A − B)²</div>
+        <p>Et un carré est nul si et seulement si ce qu'il y a dans le carré est nul : (A + B)² = 0 ⟺ A + B = 0.</p>
+        <p><strong>Stratégie</strong> : on ramène tout dans le membre de gauche (= 0), on simplifie par un facteur commun aux trois termes s'il y en a un, on reconnaît l'identité, puis on résout.</p>
+        <div class="exemple"><strong>Exemple 1</strong> : résoudre x² − 6x + 9 = 0.<br>
+          On reconnaît A² − 2AB + B² avec A = x et B = 3 : (x − 3)² = 0.<br>
+          x − 3 = 0, donc x = 3.<br>
+          L'ensemble des solutions est &#123;3&#125;.</div>
+        <div class="exemple"><strong>Exemple 2</strong> : résoudre 4x² + 4x + 1 = 0.<br>
+          On reconnaît A² + 2AB + B² avec A = 2x et B = 1 : (2x + 1)² = 0.<br>
+          2x + 1 = 0, donc 2x = −1 et x = ` + F("−1", "2") + `.<br>
+          L'ensemble des solutions est &#123;` + F("−1", "2") + `&#125;.</div>
+        <div class="exemple"><strong>Exemple 3</strong> : résoudre 2x² + 12x = −18.` +
+          etapes([["2x² + 12x", "−18"], phraseEtape("ajouter", "18"), ["2x² + 12x + 18", "0"], phraseEtape("diviser", "2"), ["x² + 6x + 9", "0"]]) +
+          `On reconnaît (x + 3)² = 0, donc x + 3 = 0 et x = −3.<br>
+          L'ensemble des solutions est &#123;−3&#125;.</div>`,
+      modele: {
+        valeurs: {
+          identite: { role: "(ax ± b)²", liste: ["a = 1 (variantes 1 et 2), a de 2 à 5 (variante 3), b de 1 à 10, 2ab au plus 60"] },
+          autres: { role: "variantes 4 et 5", liste: ["un ou deux termes passés dans le membre de droite", "facteur commun k de 2 à 5 (au signe près) devant les trois termes"] }
+        },
+        calculs: ["la solution est −b/a ou b/a"],
+        sousModeles: [{ trou: "etapes", titre: "Phrases écrites entre deux lignes du calcul", carte: PHRASES_ETAPES }],
+        trous: { gauche: "membre de gauche", droite: "membre de droite", debut: "le calcul pour se ramener à … = 0 (variantes 4 et 5)", trinome: "le trinôme", forme: "A² + 2AB + B² ou A² − 2AB + B²",
+                 A: "A", B: "B", carre: "(A + B)² ou (A − B)²", interieur: "A + B ou A − B", resol: "la résolution de A ± B = 0", ens: "l'ensemble des solutions", s: "la solution", sHTML: "la solution (fraction sur deux étages)" },
+        enonces: ["Résoudre : {gauche} = {droite}."],
+        reponse: "{s}",
+        consigne: "Donne la ou les solutions, séparées par « ; ».",
+        corrige: "{debut}On reconnaît {forme} avec A = {A} et B = {B} : {carre} = 0.<br>{resol}<br>L'ensemble des solutions est <strong>{ens}</strong>.",
+        erreurs: [{ code: "signe", si: "la solution de signe contraire", message: "Attention au signe : {interieur} = 0 donne x = {sHTML}." },
+                  { code: "deux", si: "deux solutions opposées", message: "(A ± B)² = 0 n'a qu'une solution : A ± B = 0." }],
+        variantes: [
+          { nom: "x² + 2bx + b² = 0", cle: "plus", poids: 3 },
+          { nom: "x² − 2bx + b² = 0", cle: "moins", poids: 3 },
+          { nom: "(ax ± b)² développé = 0", cle: "affine", poids: 3 },
+          { nom: "Termes à rassembler dans le membre de gauche", cle: "ramener", poids: 3 },
+          { nom: "Facteur commun aux trois termes", cle: "facteur", poids: 2 }
+        ]
+      },
+      generer(opts) {
+        opts = opts || {};
+        const t = tirerVariante(this.modele, opts), v = t.V.cle;
+        let a = 1, b, sg;
+        for (;;) {
+          b = v === "facteur" ? entier(1, 6) : entier(1, 10);
+          sg = v === "plus" ? 1 : v === "moins" ? -1 : choix([1, -1]);
+          if (v === "affine" || (v === "ramener" && Math.random() < 0.4)) { a = entier(2, 5); if (pgcd(a, b) !== 1 || 2 * a * b > 60) continue; } else a = 1;
+          break;
+        }
+        const P = [b * b, 2 * sg * a * b, a * a];   // coefficients c, x, x²
+        const trinome = poly(P);
+        let gauche = trinome, droite = "0", debut = "";
+        if (v === "ramener") {
+          // on passe un ou deux termes à droite
+          const aDroite = choix([[0], [1], [0, 1], [2]]);
+          const G = P.slice(), Dr = [0, 0, 0];
+          aDroite.forEach(function (i) { G[i] = 0; Dr[i] = -P[i]; });
+          gauche = poly(G) || "0"; droite = poly(Dr) || "0";
+          const l = [[gauche, droite]];
+          aDroite.forEach(function (i) {
+            const c = Dr[i], txt = i === 0 ? String(Math.abs(c)) : i === 1 ? terme(Math.abs(c), "x") : terme(Math.abs(c), "x²");
+            l.push(phraseEtape(c > 0 ? "soustraire" : "ajouter", txt));
+            G[i] = P[i]; Dr[i] = 0;
+            l.push([poly(G), poly(Dr) || "0"]);
+          });
+          debut = etapes(l);
+        } else if (v === "facteur") {
+          let k; do { k = nz(-5, 5); } while (Math.abs(k) < 2);
+          gauche = poly(P.map(function (c) { return k * c; }));
+          debut = etapes([[gauche, "0"], phraseEtape("diviser", nombre(k)), [poly(P), "0"]]);
+        }
+        const Atxt = a === 1 ? "x" : a + "x", interieur = affine(a, sg * b), s = -sg * b / a;
+        const resol = interieur + " = 0, donc " + (a === 1 ? "" : coefX(a) + " = " + nombre(-sg * b) + " et ") + "x = " + fracHTML(-sg * b, a) + ".";
+        return fabriquer(t.V, opts, {
+          gauche: gauche, droite: droite, debut: debut, trinome: poly(P), forme: sg > 0 ? "A² + 2AB + B²" : "A² − 2AB + B²",
+          A: Atxt, B: String(b), carre: "(" + interieur + ")²", interieur: interieur, resol: resol, sHTML: fracHTML(-sg * b, a),
+          s: fracTexte(-sg * b, a), ens: "&#123;" + fracHTML(-sg * b, a) + "&#125;"
+        }, { type: "solutions", reponse: [s], erreurs: [[-s], [s, -s]] });
       }
     },
 
     /* ---------- 8. Mise en équation ---------- */
     {
       id: "eq-mise-en-equation",
-      titre: "Mettre un problème en équation",
+      titre: "Modéliser par une équation",
       fiche: `
         <p>Méthode en 4 étapes :</p>
         <p class="exemple">1. <strong>Choisir l'inconnue</strong> x (ce qu'on cherche) ;<br>
@@ -462,8 +853,8 @@ const AUTOS_ALGEBRE = (function () {
         corrige: "On note x {inconnue}. {eq}, donc {resol}. Réponse : <strong>{r}</strong>.",
         erreurs: [{ si: "mauvaise inconnue (la réponse à une autre question)", message: "Relis la question : on cherche {inconnue}." }],
         variantes: [
-          { nom: "Équation", cle: "equation", niveau: "facile", poids: 3 },
-          { nom: "Inéquation (comparer deux tarifs)", cle: "inequation", niveau: "difficile",
+          { nom: "Équation", cle: "equation", poids: 4 },
+          { nom: "Inéquation (comparer deux tarifs)", cle: "inequation",
             erreurs: [{ si: "valeur non entière ou entier précédent", message: "On cherche un nombre entier : le premier entier qui vérifie l'inéquation." }] }
         ]
       },

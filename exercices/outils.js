@@ -15,13 +15,15 @@ const OUTILS = (function () {
 
   const SIGNE = "Réponse en %, avec le signe − si c'est une baisse.";
 
-  // Part des questions « difficiles » (0,2 = une sur cinq environ)
-  const PART_DIFFICILE = 0.2;
+  // Valeurs : certains automatismes piochent leurs valeurs dans deux listes,
+  // des valeurs simples (« faciles ») et des valeurs moins simples (« difficiles »).
+  // Les valeurs moins simples sont tirées environ une fois sur cinq.
+  const PART_RARES = 0.2;
 
-  // force : true = valeurs difficiles, false = faciles, absent = tirage au hasard
+  // force : true = valeurs moins simples, false = simples, absent = tirage au hasard
   function dosage(faciles, difficiles, force) {
-    const difficile = force !== undefined ? force : Math.random() < PART_DIFFICILE;
-    return choix(difficiles && difficiles.length && difficile ? difficiles : faciles);
+    const rares = force !== undefined ? force : Math.random() < PART_RARES;
+    return choix(difficiles && difficiles.length && rares ? difficiles : faciles);
   }
 
   // Remplit un modèle de texte : « {N} élèves » avec v.N = "200" → « 200 élèves »
@@ -308,34 +310,22 @@ const OUTILS = (function () {
      Un automatisme a un « modele » : ses valeurs, ses trous, et soit
      directement ses énoncés / réponse / corrigé / erreurs, soit une
      liste de « variantes » qui ont chacune les leurs.
-     Une variante peut être réservée aux questions faciles (niveau:
-     "facile") ou difficiles (niveau: "difficile"). */
+     Chaque variante est tirée selon son poids (1 par défaut) : une variante
+     de poids 3 tombe trois fois plus souvent qu'une variante de poids 1.
+     t.rares (environ une question sur cinq) : le générateur peut alors choisir
+     des valeurs moins simples (voir dosage). */
 
   function tirerVariante(m, opts) {
     opts = opts || {};
-    let difficile = opts.difficile;
-    // part de questions difficiles : réglage de la classe, sinon PART_DIFFICILE
-    const part = m.partDifficile !== undefined ? m.partDifficile : PART_DIFFICILE;
-    if (!m.variantes) {
-      if (difficile === undefined) difficile = Math.random() < part;
-      return { V: m, i: 0, difficile: difficile };
-    }
+    const rares = opts.rares !== undefined ? opts.rares : Math.random() < PART_RARES;
+    if (!m.variantes) return { V: m, i: 0, rares: rares };
     let i = opts.variante;
     if (i === undefined) {
-      if (difficile === undefined) difficile = Math.random() < part;
       const candidats = [];
       m.variantes.forEach(function (V, k) {
-        const niv = V.niveau || "tous";
-        if (niv === "tous" || (niv === "difficile") === difficile) {
-          for (let r = 0; r < (V.poids || 1); r++) candidats.push(k);
-        }
+        for (let r = 0; r < (V.poids === undefined ? 1 : V.poids); r++) candidats.push(k);
       });
-      i = choix(candidats.length ? candidats : m.variantes.map(function (_, k) { return k; }));
-    } else {
-      const niv = m.variantes[i].niveau || "tous";
-      if (niv === "difficile") difficile = true;
-      else if (niv === "facile") difficile = false;
-      else if (difficile === undefined) difficile = Math.random() < part;
+      i = choix(candidats);
     }
     // Les champs non précisés dans la variante sont pris dans le modèle commun
     const V = {};
@@ -343,7 +333,7 @@ const OUTILS = (function () {
       if (m[k] !== undefined) V[k] = m[k];
     });
     Object.assign(V, m.variantes[i]);
-    return { V: V, i: i, difficile: difficile };
+    return { V: V, i: i, rares: rares };
   }
 
   function trouverAstuce(carte, cle) {
@@ -471,8 +461,207 @@ const OUTILS = (function () {
     { cle: "5", quand: "CM = 5", texte: "1 ÷ 5 = 0,2 (un cinquième)." }
   ];
 
+  /* ---------- Résolution d'une équation ou inéquation du premier degré ----------
+     Le calcul est écrit ligne par ligne : une ligne = [membre gauche, membre droit, symbole],
+     et entre deux lignes, une phrase qui dit l'opération faite aux deux membres. */
+
+  // Symboles : "=" ou "<", "<=", ">", ">=" (affichés =, <, ≤, >, ≥)
+  const SYMB_HTML = { "=": "=", "<": "&lt;", "<=": "≤", ">": "&gt;", ">=": "≥" };
+  const SYMB_INVERSE = { "=": "=", "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+
+  const PHRASES_ETAPES = [
+    { cle: "ajouter", quand: "éliminer un terme négatif", texte: "on ajoute {t} aux deux membres" },
+    { cle: "soustraire", quand: "éliminer un terme positif", texte: "on soustrait {t} aux deux membres" },
+    { cle: "multiplier", quand: "supprimer les dénominateurs", texte: "on multiplie les deux membres par {t}" },
+    { cle: "diviser", quand: "isoler x (nombre devant x différent de 1)", texte: "on divise les deux membres par {t}" },
+    { cle: "diviser-negatif", quand: "inéquation : diviser par un nombre négatif", texte: "on divise les deux membres par {t}, un nombre négatif : le sens de l'inégalité change" }
+  ];
+  function phraseEtape(cle, t) {
+    return remplir(PHRASES_ETAPES.find(function (p) { return p.cle === cle; }).texte, { t: t });
+  }
+  // Calcul ligne par ligne, signes alignés : [gauche, droite, symbole?] ou une phrase
+  function etapes(lignes) {
+    // une ligne identique à la précédente (sans opération entre les deux) n'est pas répétée
+    lignes = lignes.filter(function (l, i) {
+      const p = lignes[i - 1];
+      return !(Array.isArray(l) && Array.isArray(p) && l[0] === p[0] && l[1] === p[1] && (l[2] || "=") === (p[2] || "="));
+    });
+    return '<div class="etapes">' + lignes.map(function (l) {
+      if (Array.isArray(l)) return '<span class="g">' + l[0] + '</span><span class="e">' + SYMB_HTML[l[2] || "="] + '</span><span class="d">' + l[1] + '</span>';
+      return '<span class="op">' + l + '</span>';
+    }).join("") + '</div>';
+  }
+
+  function coefX(a) { return a === 1 ? "x" : a === -1 ? "−x" : nombre(a) + "x"; }
+  // terme a·puiss (« 3x² », « −x² »), sans signe + devant
+  function terme(a, puiss) { return a === 1 ? puiss : a === -1 ? "−" + puiss : nombre(a) + puiss; }
+  // coefficient fractionnaire devant x : (a/k)x, en premier terme
+  function coefFracX(a, k) { return (a < 0 ? "−" : "") + F(Math.abs(a), k) + "x"; }
+  // terme constant fractionnaire b/q, précédé de son signe
+  function fracTerme(b, q) { return (b < 0 ? " − " : " + ") + F(Math.abs(b), q); }
+  // x = num/den : la fraction brute n'est écrite que si elle se simplifie (ou si den < 0)
+  function valeurX(num, den) {
+    const simple = fracHTML(num, den);
+    if (num % den === 0 || (den > 0 && pgcd(Math.abs(num), den) === 1)) return simple;
+    return F(nombre(num), nombre(den)) + " = " + simple;
+  }
+
+  /* Tire une équation (symb "=") ou une inéquation du premier degré selon la variante,
+     et écrit sa résolution. Variantes : simple, ax, fraction, deux, deux-fraction, carre,
+     carre-fraction, sur-k, coef-fraction, coefs-fractions, deux-quotients.
+     signeA : 1 ou −1 pour imposer le signe de a (variante simple). */
+  function premierDegre(cle, symb, signeA) {
+    const fractionnaire = /fraction$/.test(cle) && cle !== "coef-fraction" && cle !== "coefs-fractions";
+    const lignes = [];
+    let gauche, droite, A, B, C, D, k = 0, mult = null, depart = null;
+    const borne = function (v, lim) { return Math.abs(v) <= lim; };
+    for (let essai = 0; ; essai++) {
+      if (essai > 5000) throw new Error("premierDegre : pas de valeurs pour " + cle);
+      mult = null; depart = null; k = 0;
+      if (cle === "ax") {
+        A = nz(-10, 10); if (A === 1) continue;
+        B = 0; C = 0; D = A * nz(-10, 10);
+        gauche = coefX(A); droite = nombre(D);
+      } else if (cle === "simple" || cle === "fraction") {
+        A = nz(-10, 10); B = nz(-19, 19); C = 0;
+        if (signeA && A * signeA < 0) A = -A;
+        if (cle === "simple") { D = A * nz(-19, 19) + B; if (!borne(D, 19)) continue; }
+        else { if (Math.abs(A) < 2) continue; D = entier(-19, 19); if ((D - B) % A === 0) continue; }
+        gauche = affine(A, B); droite = nombre(D);
+      } else if (/^(deux|carre)/.test(cle) && cle !== "deux-quotients") {
+        A = nz(-10, 10); C = nz(-10, 10); B = nz(-19, 19);
+        const ac = A - C;
+        if (ac === 0 || Math.abs(ac) > 10) continue;
+        let diff;
+        if (fractionnaire) { if (Math.abs(ac) < 2) continue; diff = nz(-19, 19); if (diff % ac === 0) continue; }
+        else { const m = Math.floor(19 / Math.abs(ac)); diff = ac * nz(-m, m); }
+        D = B + diff; if (D === 0) continue;
+        if (/^carre/.test(cle)) k = nz(-19, 19);
+        gauche = poly([B, A, k]); droite = poly([D, C, k]);
+        if (k) depart = { phrase: phraseEtape(k > 0 ? "soustraire" : "ajouter", terme(Math.abs(k), "x²")), g: affine(A, B), d: affine(C, D) };
+      } else if (cle === "sur-k") {
+        // (ax + b)/q = c
+        const q = entier(2, 6), a = nz(-10, 10), b = nz(-19, 19);
+        if (pgcd(pgcd(Math.abs(a), Math.abs(b)), q) !== 1) continue;
+        const s = nz(-12, 12);
+        if ((a * s + b) % q !== 0) continue;
+        const c = (a * s + b) / q; if (!borne(c, 19)) continue;
+        gauche = F(affine(a, b), q); droite = nombre(c);
+        mult = { t: q, g: affine(a, b), d: nombre(q * c) };
+        A = a; B = b; C = 0; D = q * c;
+      } else if (cle === "coef-fraction") {
+        // (a/q)x + b = c
+        const q = entier(2, 6), a = nz(-9, 9);
+        if (pgcd(Math.abs(a), q) !== 1) continue;
+        const b = nz(-9, 9), s = q * nz(-4, 4), c = a * s / q + b;
+        if (!borne(c, 19) || !borne(s, 19)) continue;
+        gauche = coefFracX(a, q) + (b > 0 ? " + " + b : " − " + (-b)); droite = nombre(c);
+        mult = { t: q, g: affine(a, q * b), d: nombre(q * c) };
+        A = a; B = q * b; C = 0; D = q * c;
+      } else if (cle === "coefs-fractions") {
+        // (a/q)x + b/r = c
+        const q = entier(2, 6), r = entier(2, 6), a = nz(-9, 9), b = nz(-9, 9);
+        if (pgcd(Math.abs(a), q) !== 1 || pgcd(Math.abs(b), r) !== 1) continue;
+        const m = q * r / pgcd(q, r), s = nz(-12, 12);
+        const cm = a * s * (m / q) + b * (m / r);
+        if (cm % m !== 0) continue;
+        const c = cm / m; if (!borne(c, 19)) continue;
+        gauche = coefFracX(a, q) + fracTerme(b, r); droite = nombre(c);
+        mult = { t: m, g: affine(a * m / q, b * m / r), d: nombre(c * m) };
+        A = a * m / q; B = b * m / r; C = 0; D = c * m;
+        if (!borne(A, 30) || !borne(D, 60)) continue;
+      } else if (cle === "deux-quotients") {
+        // (ax + b)/q = (cx + d)/r
+        const q = entier(2, 6), r = entier(2, 6); if (q === r) continue;
+        const a = nz(-6, 6), b = nz(-10, 10), c = nz(-6, 6), d = nz(-10, 10);
+        if (pgcd(pgcd(Math.abs(a), Math.abs(b)), q) !== 1 || pgcd(pgcd(Math.abs(c), Math.abs(d)), r) !== 1) continue;
+        const m = q * r / pgcd(q, r), u = m / q, w = m / r;
+        A = u * a; B = u * b; C = w * c; D = w * d;
+        if (A === C || (D - B) % (A - C) !== 0 || (D - B) === 0 || Math.abs(A - C) > 10) continue;
+        if (!borne(B, 40) || !borne(D, 40) || !borne((D - B) / (A - C), 15)) continue;
+        gauche = F(affine(a, b), q); droite = F(affine(c, d), r);
+        const fac = function (n, e) { return n === 1 ? e : n + "(" + e + ")"; };
+        mult = { t: m, g: fac(u, affine(a, b)), d: fac(w, affine(c, d)), puis: [affine(A, B), affine(C, D)] };
+      } else throw new Error("premierDegre : variante inconnue " + cle);
+      break;
+    }
+
+    // Écriture de la résolution
+    let s = symb;
+    lignes.push([gauche, droite, s]);
+    if (depart) lignes.push(depart.phrase, [depart.g, depart.d, s]);
+    if (mult) {
+      lignes.push(phraseEtape("multiplier", nombre(mult.t)), [mult.g, mult.d, s]);
+      if (mult.puis) lignes.push([mult.puis[0], mult.puis[1], s]);
+    }
+    const r = finirPremierDegre(A, B, C, D, s, lignes);
+    return Object.assign(r, { gauche: gauche, droite: droite, mult: mult ? mult.t : null });
+  }
+
+  /* Fin de la résolution de Ax + B (symb) Cx + D, la ligne de départ étant déjà dans « lignes » :
+     on élimine Cx, puis B, puis on divise par A − C. */
+  function finirPremierDegre(A, B, C, D, symb, lignes) {
+    let s = symb;
+    const ac = A - C, r = {};
+    if (C) {
+      r.cTerme = terme(C, "x");
+      r.cEtape = phraseEtape(C > 0 ? "soustraire" : "ajouter", terme(Math.abs(C), "x"));
+      r.ligneC = affine(ac, B) + " " + SYMB_HTML[s] + " " + nombre(D);
+      lignes.push(r.cEtape, [affine(ac, B), nombre(D), s]);
+    }
+    if (B) {
+      r.bTerme = B > 0 ? "+" + B : nombre(B);
+      r.bEtape = phraseEtape(B > 0 ? "soustraire" : "ajouter", nombre(Math.abs(B)));
+      r.ligneB = coefX(ac) + " " + SYMB_HTML[s] + " " + nombre(D - B);
+      lignes.push(r.bEtape, [coefX(ac), nombre(D - B), s]);
+    }
+    r.divNeg = symb !== "=" && ac < 0;
+    if (ac !== 1) {
+      lignes.push(phraseEtape(r.divNeg ? "diviser-negatif" : "diviser", nombre(ac)));
+      if (r.divNeg) s = SYMB_INVERSE[s];
+      lignes.push(["x", valeurX(D - B, ac), s]);
+    }
+    return Object.assign(r, {
+      etapes: etapes(lignes), symbFinal: s, A: A, B: B, C: C, D: D, ac: ac, aRel: nombre(ac),
+      num: D - B, den: ac, solution: (D - B) / ac
+    });
+  }
+
+
+/* Droite numérique (sans échelle) : seules les bornes figurent, régulièrement espacées.
+     d = liste d'intervalles { a, b, fa, fb } (±Infinity pour l'infini). Crochet tourné vers
+     l'intérieur de l'intervalle si la borne est comprise, vers l'extérieur sinon. */
+    function svgDroite(d) {
+    const W = 320, H = 64, y = 28, g = 16, dr = W - 22;
+    const bornes = [];
+    d.forEach(function (I) { [I.a, I.b].forEach(function (v) { if (isFinite(v) && bornes.indexOf(v) < 0) bornes.push(v); }); });
+    bornes.sort(function (u, v) { return u - v; });
+    const n = bornes.length, X = function (v) {
+      if (v === -Infinity) return g; if (v === Infinity) return dr;
+      return g + 36 + (dr - g - 72) * (n === 1 ? 0.5 : bornes.indexOf(v) / (n - 1));
+    };
+    const crochet = function (x, ouvertVersDroite) {
+      // « [ » si ouvertVersDroite, sinon « ] »
+      const s = ouvertVersDroite ? 1 : -1, h = 11, l = 6;
+      return '<path d="M' + (x + s * l) + ' ' + (y - h) + ' H' + x + ' V' + (y + h) + ' H' + (x + s * l) + '" class="crochet"/>';
+    };
+    let svg = '<svg class="graphique droite" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Intervalle sur la droite des réels">' +
+      '<defs><marker id="fld" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>' +
+      '<line x1="4" y1="' + y + '" x2="' + (W - 8) + '" y2="' + y + '" class="axe-droite" marker-end="url(#fld)"/>';
+    d.forEach(function (I) {
+      svg += '<line x1="' + X(I.a) + '" y1="' + y + '" x2="' + X(I.b) + '" y2="' + y + '" class="intervalle-trait"/>';
+    });
+    d.forEach(function (I) {
+      if (isFinite(I.a)) svg += crochet(X(I.a), I.fa);
+      if (isFinite(I.b)) svg += crochet(X(I.b), !I.fb);
+    });
+    bornes.forEach(function (v) { svg += '<text x="' + X(v) + '" y="' + (y + 28) + '" text-anchor="middle">' + nombre(v) + '</text>'; });
+    return svg + '</svg>';
+  }
+
   return {
-    SIGNE: SIGNE, PART_DIFFICILE: PART_DIFFICILE, dosage: dosage, remplir: remplir,
+    SIGNE: SIGNE, PART_RARES: PART_RARES, SYMB_HTML: SYMB_HTML, SYMB_INVERSE: SYMB_INVERSE, PHRASES_ETAPES: PHRASES_ETAPES,
+    phraseEtape: phraseEtape, etapes: etapes, coefX: coefX, terme: terme, coefFracX: coefFracX, fracTerme: fracTerme, valeurX: valeurX, premierDegre: premierDegre, finirPremierDegre: finirPremierDegre, svgDroite: svgDroite, dosage: dosage, remplir: remplir,
     tirerVariante: tirerVariante, fabriquer: fabriquer, trouverAstuce: trouverAstuce,
     ASTUCES_POURCENTAGE: ASTUCES_POURCENTAGE, varsPourcentage: varsPourcentage,
     ASTUCES_TOUT: ASTUCES_TOUT, varsTout: varsTout,
